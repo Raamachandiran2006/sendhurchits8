@@ -422,5 +422,3 @@ export default function AdminCollectionPage() {
     </div>
   );
 }
-
-    

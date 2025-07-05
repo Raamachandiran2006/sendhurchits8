@@ -114,7 +114,7 @@ async function generateReceiptPdfBlob(recordData: Partial<CollectionRecord>): Pr
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
-      format: [72, 135] 
+      format: [72, 145] 
     });
     let y = 10;
     const lineHeight = 5; 
@@ -177,7 +177,10 @@ async function generateReceiptPdfBlob(recordData: Partial<CollectionRecord>): Pr
         y = printLine("Total Balance:", formatCurrency(recordData.userTotalDueBeforeThisPayment), y);
     }
     y = printLine("Mode:", recordData.paymentMode || 'N/A', y);
-    
+    if (recordData.recordedByEmployeeName) {
+        y = printLine("Collected By:", recordData.recordedByEmployeeName, y);
+    }
+
     doc.setLineDashPattern([1, 1], 0);
     doc.line(Number(margin), Number(y), Number(pageWidth - margin), Number(y)); y += lineHeight * 0.5;
     doc.setLineDashPattern([], 0);
@@ -514,6 +517,7 @@ export function RecordCollectionForm() {
         paymentMode: values.paymentMode,
         remarks: values.remarks || "Auction Collection",
         virtualTransactionId: virtualId,
+        recordedByEmployeeName: employee.fullname,
       };
       
       receiptPdfDownloadUrl = await generateAndUploadReceiptPdf(

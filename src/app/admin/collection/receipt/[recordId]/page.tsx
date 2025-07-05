@@ -174,6 +174,7 @@ export default function AdminCollectionReceiptPage() {
     const billAmountHtml = `<div class="section-item">Bill Amount : ${formatCurrency(receipt.amount)}</div>`;
     const balanceForInstallmentHtml = (balanceForThisInstallment !== null && balanceForThisInstallment !== undefined) ? `<div class="section-item">Balance : ${formatCurrency(balanceForThisInstallment)}</div>` : '';    
     const paymentModeHtml = `<div class="section-item">Mode : ${receipt.paymentMode || 'N/A'}</div>`;
+    const collectedByHtml = receipt.recordedByEmployeeName ? `<div class="section-item">Collected By: ${receipt.recordedByEmployeeName}</div>` : '';
     const thankYouHtml = `<div class="thank-you center">Thank You!</div>`;
 
     const receiptHTML = `
@@ -278,6 +279,7 @@ export default function AdminCollectionReceiptPage() {
             ${billAmountHtml}
             ${balanceForInstallmentHtml}
             ${paymentModeHtml}
+            ${collectedByHtml}
             <hr>
             ${thankYouHtml} <br>
             <hr>
@@ -384,6 +386,7 @@ export default function AdminCollectionReceiptPage() {
             <p className="font-bold text-sm"><strong>Bill Amount :</strong> {formatCurrency(receipt.amount)}</p>
             {(balanceForThisInstallment !== null && balanceForThisInstallment !== undefined) ? <p><strong>Balance :</strong> {formatCurrency(balanceForThisInstallment)}</p> : null}
             <p><strong>Payment Mode:</strong> {receipt.paymentMode}</p>
+            {receipt.recordedByEmployeeName && <p><strong>Collected By:</strong> {receipt.recordedByEmployeeName}</p>}
           </div> 
           <div className="text-xs space-y-1 border-t border-dashed border-gray-400 pt-2 mt-2">
             {receipt.virtualTransactionId && <p><strong>Virtual ID:</strong> {receipt.virtualTransactionId}</p>}
@@ -402,6 +405,3 @@ export default function AdminCollectionReceiptPage() {
     </div>
   );
 }
-
-    
-    

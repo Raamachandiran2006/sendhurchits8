@@ -1,4 +1,3 @@
-
 "use client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -124,7 +123,7 @@ export default function AdminOverviewPage() {
 
         allAuctions.forEach(auction => {
             if (auction.groupId && financials[auction.groupId] && typeof auction.winningBidAmount === 'number') {
-                financials[auction.groupId].totalToCollect += auction.finalAmountToBePaid || 0;
+                financials[auction.groupId].totalToCollect += auction.winningBidAmount || 0;
             }
         });
 

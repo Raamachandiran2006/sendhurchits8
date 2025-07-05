@@ -9,7 +9,7 @@ import { Users, Layers, Briefcase, TrendingUp, Loader2, AlertTriangle, Banknote,
 import { useEffect, useState } from "react";
 import { collection, getDocs, query, where, Timestamp, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { Group, CollectionRecord, PaymentRecord, SalaryRecord, ExpenseRecord, CreditRecord, DaySheetRow } from "@/types";
+import type { Group, CollectionRecord, PaymentRecord, SalaryRecord, ExpenseRecord, CreditRecord, DaySheetRow, AuctionRecord } from "@/types";
 import { format as formatDateFns, startOfDay as dateFnsStartOfDay, endOfDay as dateFnsEndOfDay } from "date-fns";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -26,6 +26,7 @@ export default function AdminOverviewPage() {
   const [totalPenaltyAmount, setTotalPenaltyAmount] = useState(0);
   const [currentBalance, setCurrentBalance] = useState(0);
   const [loadingStats, setLoadingStats] = useState(true);
+  const [groupFinancials, setGroupFinancials] = useState<any[]>([]);
 
   const [selectedDateForDaySheet, setSelectedDateForDaySheet] = useState<Date | undefined>(new Date());
   const [isDownloadingDaySheetPdf, setIsDownloadingDaySheetPdf] = useState(false);
@@ -104,7 +105,43 @@ export default function AdminOverviewPage() {
         });
         
         setCurrentBalance(totalReceived - totalSent);
-        setTotalPenaltyAmount(0); 
+        setTotalPenaltyAmount(0);
+
+        // Group Financials Calculation
+        const allAuctionsSnapshot = await getDocs(collection(db, "auctionRecords"));
+        const allAuctions = allAuctionsSnapshot.docs.map(doc => doc.data() as AuctionRecord);
+
+        const financials: { [key: string]: { groupName: string, totalToCollect: number, totalCollected: number } } = {};
+
+        groupsSnapshot.docs.forEach(groupDoc => {
+            const group = groupDoc.data() as Group;
+            financials[groupDoc.id] = {
+                groupName: group.groupName,
+                totalToCollect: 0,
+                totalCollected: 0
+            };
+        });
+
+        allAuctions.forEach(auction => {
+            if (auction.groupId && financials[auction.groupId] && typeof auction.winningBidAmount === 'number') {
+                financials[auction.groupId].totalToCollect += auction.finalAmountToBePaid || 0;
+            }
+        });
+
+        collectionsSnapshot.forEach(doc => {
+            const collectionData = doc.data() as CollectionRecord;
+            if (collectionData.groupId && financials[collectionData.groupId] && typeof collectionData.amount === 'number') {
+                financials[collectionData.groupId].totalCollected += collectionData.amount;
+            }
+        });
+
+        const financialsArray = Object.values(financials).map(data => ({
+            ...data,
+            remainingAmount: data.totalToCollect - data.totalCollected
+        })).filter(data => data.totalToCollect > 0 || data.totalCollected > 0);
+
+        setGroupFinancials(financialsArray);
+
 
       } catch (error) {
         console.error("Error fetching admin overview data:", error);
@@ -464,6 +501,49 @@ export default function AdminOverviewPage() {
 
       <Card className="shadow-xl mt-8">
         <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Banknote className="h-6 w-6 text-primary"/> Group Financial Summary
+          </CardTitle>
+          <CardDescription>
+            Overview of amounts to be collected versus amounts already collected for each group.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loadingStats ? (
+            <div className="flex justify-center items-center py-10">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : groupFinancials.length === 0 ? (
+            <p className="text-muted-foreground text-center py-4">No group financial data available.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Group Name</TableHead>
+                    <TableHead className="text-right">To Be Collected</TableHead>
+                    <TableHead className="text-right">Amount Collected</TableHead>
+                    <TableHead className="text-right">Remaining</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {groupFinancials.map((group) => (
+                    <TableRow key={group.groupName}>
+                      <TableCell className="font-medium">{group.groupName}</TableCell>
+                      <TableCell className="text-right font-mono">{formatCurrency(group.totalToCollect)}</TableCell>
+                      <TableCell className="text-right font-mono text-green-600">{formatCurrency(group.totalCollected)}</TableCell>
+                      <TableCell className="text-right font-mono text-red-600">{formatCurrency(group.remainingAmount)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-xl mt-8">
+        <CardHeader>
           <CardTitle className="flex items-center gap-2"><Sheet className="h-6 w-6 text-primary"/> Day Sheet Report</CardTitle>
           <CardDescription>Generate a summarized ledger report for a specific day.</CardDescription>
         </CardHeader>
@@ -556,5 +636,3 @@ export default function AdminOverviewPage() {
     </div>
   );
 }
-
-    

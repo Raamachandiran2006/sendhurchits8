@@ -38,8 +38,8 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 const formatCurrency = (amount: number | null | undefined) => {
-  if (amount === null || amount === undefined || isNaN(amount)) return "₹0.00";
-  return `₹${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (amount === null || amount === undefined || isNaN(amount)) return "Rs. 0.00";
+  return `Rs. ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
 export default function EmployeeDueSheetPage() {

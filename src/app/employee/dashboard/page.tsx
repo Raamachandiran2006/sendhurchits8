@@ -20,8 +20,8 @@ import { useToast } from "@/hooks/use-toast"; // Added useToast
 import { cn } from "@/lib/utils"; // Added cn
 
 const formatCurrency = (amount: number | null | undefined) => {
-  if (amount === null || amount === undefined || isNaN(amount)) return "₹0.00";
-  return `₹${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (amount === null || amount === undefined || isNaN(amount)) return "Rs. 0.00";
+  return `Rs. ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
 export default function EmployeeDashboardPage() {
@@ -308,6 +308,7 @@ export default function EmployeeDashboardPage() {
     let dataToDownload = daySheetData;
     let creditsForDay = daySheetTodayCredits;
     let debitsForDay = daySheetTodayDebits;
+    let openingBalanceValueForPdf = 0;
 
     if (dataToDownload.length === 0) {
         setIsDownloadingDaySheetPdf(true);
@@ -321,6 +322,10 @@ export default function EmployeeDashboardPage() {
         dataToDownload = result.reportRows;
         creditsForDay = result.todayCredits;
         debitsForDay = result.todayDebits;
+        openingBalanceValueForPdf = result.openingBalance;
+    } else {
+        const openingBalanceRow = dataToDownload.find(row => row.particulars === "Opening Balance");
+        openingBalanceValueForPdf = openingBalanceRow ? (openingBalanceRow.credit > 0 ? openingBalanceRow.credit : -openingBalanceRow.debit) : 0;
     }
 
     if (dataToDownload.length === 0) {
@@ -338,24 +343,26 @@ export default function EmployeeDashboardPage() {
 
     const formatCurrencyPdf = (amount: number | null | undefined) => {
       if (amount === null || amount === undefined || isNaN(amount) || amount === 0) return "-";
-      return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `Rs. ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     };
 
     dataToDownload.forEach((row) => {
+       const newRow = {...row};
+       if (newRow.particulars === "Closing Balance") {
+         const closingBalanceValue = openingBalanceValueForPdf + creditsForDay - debitsForDay;
+         newRow.remarks = `Final balance ${formatCurrencyPdf(closingBalanceValue).replace("-", "")}`;
+       }
        const rowData = [
-        row.sno,
-        formatDateFns(new Date(row.date.replace(/-/g, '/')), "dd-MM-yyyy"),
-        row.particulars,
-        formatCurrencyPdf(row.credit),
-        formatCurrencyPdf(row.debit),
-        row.remarks || "",
+        newRow.sno,
+        formatDateFns(new Date(newRow.date.replace(/-/g, '/')), "dd-MM-yyyy"),
+        newRow.particulars,
+        formatCurrencyPdf(newRow.credit),
+        formatCurrencyPdf(newRow.debit),
+        newRow.remarks || "",
       ];
       tableRows.push(rowData);
     });
     
-    const openingBalanceRow = dataToDownload.find(row => row.particulars === "Opening Balance");
-    const openingBalanceValue = openingBalanceRow ? (openingBalanceRow.credit > 0 ? openingBalanceRow.credit : -openingBalanceRow.debit) : 0;
-
     tableRows.splice(tableRows.length -1, 0, [
         {content: "Total for the Day:", colSpan: 3, styles: {halign: 'right', fontStyle: 'bold'}},
         {content: formatCurrencyPdf(creditsForDay), styles: {halign: 'right', fontStyle: 'bold'}},
@@ -382,7 +389,7 @@ export default function EmployeeDashboardPage() {
         if (particulars === "Opening Balance" || particulars === "Closing Balance") {
           data.cell.styles.fontStyle = 'bold';
            if (particulars === "Opening Balance") { 
-            data.cell.styles.fillColor = data.column.index === 3 && openingBalanceValue > 0 ? [230, 245, 255] : (data.column.index === 4 && openingBalanceValue < 0 ? [255,230,230] : undefined);
+            data.cell.styles.fillColor = data.column.index === 3 && openingBalanceValueForPdf > 0 ? [230, 245, 255] : (data.column.index === 4 && openingBalanceValueForPdf < 0 ? [255,230,230] : undefined);
           }
         }
       }
@@ -564,5 +571,3 @@ export default function EmployeeDashboardPage() {
     </div>
   );
 }
-
-    

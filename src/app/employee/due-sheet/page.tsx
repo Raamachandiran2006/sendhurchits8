@@ -16,13 +16,18 @@ import {
   UserCircle,
   Phone,
   Search,
-  Download
+  Download,
+  Send,
 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 
 const formatCurrency = (amount: number | null | undefined) => {
   if (amount === null || amount === undefined || isNaN(amount)) return "Rs. 0.00";
@@ -37,28 +42,47 @@ export default function EmployeeDueSheetPage() {
   const { toast } = useToast();
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
-  useEffect(() => {
-    const fetchUsers = async () => {
-      setLoading(true);
-      try {
-        const usersRef = collection(db, "users");
-        const q = query(usersRef, orderBy("fullname"));
-        const querySnapshot = await getDocs(q);
-        const fetchedUsers = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
+  // State for the new feature
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loadingEmployees, setLoadingEmployees] = useState(true);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
+  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
+
+  useEffect(() => {
+    const fetchInitialData = async () => {
+      setLoading(true);
+      setLoadingEmployees(true);
+      try {
+        // Fetch Users
+        const usersRef = collection(db, "users");
+        const usersQuery = query(usersRef, orderBy("fullname"));
+        const usersSnapshot = await getDocs(usersQuery);
+        const fetchedUsers = usersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as User));
         const relevantUsers = fetchedUsers.filter(user =>
           !(user.isAdmin || user.username === 'admin') &&
           (user.dueAmount && user.dueAmount > 0)
         );
         setAllUsers(relevantUsers);
+
+        // Fetch Employees
+        const employeesRef = collection(db, "employees");
+        const employeesQuery = query(employeesRef, orderBy("fullname"));
+        const employeesSnapshot = await getDocs(employeesQuery);
+        setEmployees(employeesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Employee)));
+
       } catch (error) {
-        console.error("Error fetching users:", error);
+        console.error("Error fetching data for due sheet:", error);
+        toast({ title: "Error", description: "Failed to load page data.", variant: "destructive" });
       } finally {
         setLoading(false);
+        setLoadingEmployees(false);
       }
     };
-    fetchUsers();
-  }, []);
+    fetchInitialData();
+  }, [toast]);
 
   const filteredUsers = useMemo(() => {
     if (!searchTerm) return allUsers;
@@ -72,6 +96,44 @@ export default function EmployeeDueSheetPage() {
 
   const handleRowClick = (userId: string) => {
     router.push(`/employee/users/${userId}#due-sheet`);
+  };
+
+  const handleSendViaWhatsApp = async () => {
+    if (!selectedEmployeeId || selectedUserIds.length === 0) {
+      toast({ title: "Selection Required", description: "Please select users and an employee.", variant: "destructive" });
+      return;
+    }
+    setIsSending(true);
+
+    try {
+        const selectedEmployee = employees.find(e => e.id === selectedEmployeeId);
+        if (!selectedEmployee) throw new Error("Selected employee not found.");
+
+        let messageBody = `*Customer Due List for ${selectedEmployee.fullname}*\n\n`;
+        let counter = 1;
+
+        const selectedUsers = allUsers.filter(u => selectedUserIds.includes(u.id));
+
+        for (const user of selectedUsers) {
+            messageBody += `*${counter}. ${user.fullname}*\n`;
+            messageBody += `  - Total Due: *${formatCurrency(user.dueAmount)}*\n`;
+            messageBody += `  - Phone: ${user.phone}\n\n`;
+            counter++;
+        }
+
+        const whatsappUrl = `https://wa.me/+91${selectedEmployee.phone}?text=${encodeURIComponent(messageBody)}`;
+        window.open(whatsappUrl, '_blank');
+        
+        toast({ title: "Success", description: `Prepared message for ${selectedEmployee.fullname}. Please send it via WhatsApp.` });
+        setIsPopoverOpen(false);
+        setSelectedUserIds([]);
+        setSelectedEmployeeId(null);
+    } catch (error) {
+        console.error("Error sending to employee:", error);
+        toast({ title: "Error", description: `Failed to prepare message. ${(error as Error).message}`, variant: "destructive" });
+    } finally {
+        setIsSending(false);
+    }
   };
 
    const handleDownloadPdf = async () => {
@@ -202,6 +264,36 @@ export default function EmployeeDueSheetPage() {
           />
         </div>
         <div className="flex items-center gap-2 mt-4 sm:mt-0 w-full sm:w-auto">
+            <Popover open={isPopoverOpen} onOpenChange={setIsPopoverOpen}>
+                <PopoverTrigger asChild>
+                    <Button variant="secondary" disabled={selectedUserIds.length === 0}>
+                        <Send className="mr-2 h-4 w-4" /> Send to Colleague ({selectedUserIds.length})
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-80">
+                    <div className="grid gap-4">
+                        <div className="space-y-2">
+                            <h4 className="font-medium leading-none">Select Employee</h4>
+                            <p className="text-sm text-muted-foreground">Choose an employee to send the due list to.</p>
+                        </div>
+                        {loadingEmployees ? <div className="flex justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div> :
+                            <RadioGroup onValueChange={setSelectedEmployeeId} value={selectedEmployeeId ?? ""}>
+                                <div className="space-y-2 max-h-48 overflow-y-auto">
+                                    {employees.map(emp => (
+                                        <div key={emp.id} className="flex items-center space-x-2">
+                                            <RadioGroupItem value={emp.id} id={`emp-${emp.id}`} />
+                                            <Label htmlFor={`emp-${emp.id}`} className="font-normal">{emp.fullname}</Label>
+                                        </div>
+                                    ))}
+                                </div>
+                            </RadioGroup>
+                        }
+                        <Button onClick={handleSendViaWhatsApp} disabled={!selectedEmployeeId || isSending}>
+                            {isSending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Send via WhatsApp
+                        </Button>
+                    </div>
+                </PopoverContent>
+            </Popover>
             <Button 
                 onClick={handleDownloadPdf}
                 disabled={isDownloadingPdf}
@@ -241,6 +333,13 @@ export default function EmployeeDueSheetPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                     <TableHead className="w-[50px]">
+                        <Checkbox
+                            checked={(selectedUserIds.length === filteredUsers.length && filteredUsers.length > 0) || (selectedUserIds.length > 0 && selectedUserIds.length < filteredUsers.length ? "indeterminate" : false)}
+                            onCheckedChange={(checked) => setSelectedUserIds(checked ? filteredUsers.map(u => u.id) : [])}
+                            aria-label="Select all"
+                        />
+                    </TableHead>
                     <TableHead>S.No</TableHead>
                     <TableHead>Username (ID)</TableHead>
                     <TableHead>Full Name</TableHead>
@@ -252,24 +351,36 @@ export default function EmployeeDueSheetPage() {
                   {filteredUsers.map((user, index) => (
                     <TableRow
                       key={user.id}
-                      onClick={() => handleRowClick(user.id)}
-                      className="cursor-pointer hover:bg-muted/50 transition-colors"
+                      data-state={selectedUserIds.includes(user.id) ? "selected" : ""}
                     >
-                      <TableCell>{index + 1}</TableCell>
                       <TableCell>
+                          <Checkbox
+                              checked={selectedUserIds.includes(user.id)}
+                              onCheckedChange={(checked) => {
+                                  setSelectedUserIds(
+                                      checked
+                                          ? [...selectedUserIds, user.id]
+                                          : selectedUserIds.filter((id) => id !== user.id)
+                                  );
+                              }}
+                              aria-label={`Select row ${index + 1}`}
+                          />
+                      </TableCell>
+                      <TableCell onClick={() => handleRowClick(user.id)} className="cursor-pointer">{index + 1}</TableCell>
+                      <TableCell onClick={() => handleRowClick(user.id)} className="cursor-pointer">
                         <div className="flex items-center gap-2">
                           <UserCircle className="h-4 w-4 text-muted-foreground" />
                           {user.username}
                         </div>
                       </TableCell>
-                      <TableCell className="font-medium">{user.fullname}</TableCell>
-                      <TableCell>
+                      <TableCell onClick={() => handleRowClick(user.id)} className="font-medium cursor-pointer">{user.fullname}</TableCell>
+                      <TableCell onClick={() => handleRowClick(user.id)} className="cursor-pointer">
                         <div className="flex items-center gap-2">
                           <Phone className="h-4 w-4 text-muted-foreground" />
                           {user.phone}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right font-mono">{formatCurrency(user.dueAmount)}</TableCell>
+                      <TableCell onClick={() => handleRowClick(user.id)} className="text-right font-mono cursor-pointer">{formatCurrency(user.dueAmount)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

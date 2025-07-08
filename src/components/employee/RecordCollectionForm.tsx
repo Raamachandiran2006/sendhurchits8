@@ -575,40 +575,6 @@ export function RecordCollectionForm() {
         throw new Error("Failed to obtain new collection record ID for redirection.");
       }
 
-      const notificationPayload = {
-        toPhoneNumber: selectedUser.phone,
-        userName: selectedUser.fullname,
-        receiptNumber: newReceiptNumber,
-        paymentDate: format(values.paymentDate, "yyyy-MM-dd"),
-        paymentTime: values.paymentTime,
-        groupName: selectedGroup.groupName,
-        groupTotalAmount: selectedGroup.totalAmount,
-        auctionDateForReceipt: selectedAuction ? selectedAuction.auctionDate : null,
-        dueNumber: dueNumberForRecord,
-        chitAmount: chitAmountForDue,
-        totalPaidForThisDue: totalPaidForThisSpecificDue,
-        amount: values.amount, 
-        balanceForThisInstallment: balanceForThisSpecificInstallment,
-        paymentMode: values.paymentMode,
-      };
-
-      try {
-        const response = await fetch('/api/send-notification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(notificationPayload),
-        });
-        const result = await response.json();
-        if (result.success) {
-          toast({ title: "Notification Sent", description: "SMS and WhatsApp notifications initiated."});
-        } else {
-          toast({ title: "Notification Failed", description: result.error || "Could not send notifications.", variant: "destructive"});
-        }
-      } catch (notifError) {
-        console.error("Error sending notification:", notifError);
-        toast({ title: "Notification Error", description: "Failed to trigger notifications.", variant: "destructive"});
-      }
-
       toast({ title: "Collection Recorded", description: `Payment from ${selectedUser.fullname} recorded. ${receiptPdfDownloadUrl ? 'Receipt PDF generated.' : 'Receipt PDF generation failed.'}` });
       
       router.push(`/employee/collection/receipt/${newCollectionRecordId}`);

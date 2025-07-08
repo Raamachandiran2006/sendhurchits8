@@ -49,7 +49,6 @@ const createUserFormSchema = z.object({
   fullname: z.string().min(3, "Full name must be at least 3 characters"),
   phone: z.string().regex(/^\d{10}$/, "Phone number must be 10 digits"),
   dob: z.date({ required_error: "Date of birth is required." }),
-  password: z.string().min(6, "Password must be at least 6 characters"),
   address: z.string().min(10, "Address must be at least 10 characters"),
   referralSourceName: z.string().optional(),
   referralSourcePhone: z.string().regex(/^\d{10}$/, "Referral phone must be 10 digits").optional().or(z.literal('')),
@@ -90,7 +89,6 @@ export function CreateUserForm() {
     defaultValues: {
       fullname: "",
       phone: "",
-      password: "",
       address: "",
       referralSourceName: "",
       referralSourcePhone: "",
@@ -241,7 +239,7 @@ export function CreateUserForm() {
         fullname: values.fullname,
         phone: values.phone, 
         dob: format(values.dob, "yyyy-MM-dd"),
-        password: values.password, 
+        password: values.phone, // Using phone number as password
         address: values.address,
         referralSourceName: values.referralSourceName || "",
         referralSourcePhone: values.referralSourcePhone || "",
@@ -262,28 +260,15 @@ export function CreateUserForm() {
       
       toast({ title: "User Created", description: `User ${values.fullname} created successfully (Username: ${newUsername})` });
       
-      // Send SMS
-      const messageBody = `Dear user your Account in Sendhur Chits has been created Successfully !\n\nyour , Username : ${values.phone}\nPassword : ${values.password}\n\nஅன்புள்ள பயனரே, செந்தூர் சிட்ஸில் உங்கள் அக்கௌன்ட் வெற்றிகரமாக உருவாக்கப்பட்டது!\n\nஉங்கள் , பயனர்பெயர் : ${values.phone}\nகடவுச்சொல் : ${values.password}`;
-
-      try {
-        const response = await fetch('/api/send-notification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            toPhoneNumber: values.phone,
-            customMessageBody: messageBody,
-          }),
-        });
-        const result = await response.json();
-        if (result.success) {
-          toast({ title: "Welcome SMS Sent", description: `Notification sent to ${values.fullname}.`});
-        } else {
-          toast({ title: "SMS Failed", description: result.error || "Could not send welcome SMS.", variant: "destructive"});
-        }
-      } catch (notifError) {
-        console.error("Error sending welcome SMS:", notifError);
-        toast({ title: "SMS Error", description: "Failed to send welcome SMS.", variant: "destructive"});
-      }
+      const defaultCountryCode = "+91";
+      const fullPhoneNumber = `${defaultCountryCode}${values.phone}`;
+      const message = `Dear user,\nyour account at Sendhur Chits is successfully created.\nUsername : ${values.phone}\nPassword : ${values.phone}`;
+      const encodedMessage = encodeURIComponent(message);
+      const whatsappUrl = `https://wa.me/${fullPhoneNumber}?text=${encodedMessage}`;
+      
+      window.open(whatsappUrl, '_blank');
+      
+      toast({ title: "Action Required", description: `Opening WhatsApp to message ${values.fullname}. Please press send.`});
 
       router.push("/admin/users");
 
@@ -350,14 +335,7 @@ export function CreateUserForm() {
                 )}
               />
             </div>
-            <FormField control={form.control} name="password" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Password</FormLabel>
-                  <FormControl><Input type="password" placeholder="••••••••" {...field} /></FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            
             <FormField control={form.control} name="address" render={({ field }) => (
                 <FormItem>
                   <FormLabel>User's Address</FormLabel>
@@ -518,5 +496,3 @@ export function CreateUserForm() {
     </Card>
   );
 }
-
-    

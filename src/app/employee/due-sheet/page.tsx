@@ -16,23 +16,10 @@ import {
   UserCircle,
   Phone,
   Search,
-  Send as SendIcon,
   Download
 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -48,13 +35,6 @@ export default function EmployeeDueSheetPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const router = useRouter();
   const { toast } = useToast();
-
-  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
-  const [isEmployeeDialogOpen, setIsEmployeeDialogOpen] = useState(false);
-  const [employeesForSms, setEmployeesForSms] = useState<Employee[]>([]);
-  const [loadingEmployees, setLoadingEmployees] = useState(false);
-  const [selectedEmployeeForSms, setSelectedEmployeeForSms] = useState<string | undefined>(undefined);
-  const [isSendingSms, setIsSendingSms] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   useEffect(() => {
@@ -80,21 +60,6 @@ export default function EmployeeDueSheetPage() {
     fetchUsers();
   }, []);
 
-  const fetchEmployeesForSms = async () => {
-    if (employeesForSms.length > 0) return;
-    setLoadingEmployees(true);
-    try {
-      const employeesSnapshot = await getDocs(query(collection(db, "employees"), orderBy("fullname")));
-      const fetchedEmployees = employeesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Employee));
-      setEmployeesForSms(fetchedEmployees);
-    } catch (error) {
-      console.error("Error fetching employees:", error);
-      toast({ title: "Error", description: "Could not load employees list.", variant: "destructive" });
-    } finally {
-      setLoadingEmployees(false);
-    }
-  };
-
   const filteredUsers = useMemo(() => {
     if (!searchTerm) return allUsers;
     const lower = searchTerm.toLowerCase();
@@ -105,97 +70,8 @@ export default function EmployeeDueSheetPage() {
     );
   }, [allUsers, searchTerm]);
 
-  const handleRowClick = (userId: string, e: React.MouseEvent<HTMLTableRowElement>) => {
-    if ((e.target as HTMLElement).closest('[data-checkbox-cell="true"]')) return;
+  const handleRowClick = (userId: string) => {
     router.push(`/employee/users/${userId}#due-sheet`);
-  };
-
-  const handleSelectUser = (userId: string, checked: boolean) => {
-    setSelectedUserIds(prev => checked ? [...prev, userId] : prev.filter(id => id !== userId));
-  };
-
-  const handleOpenEmployeeDialog = () => {
-    if (selectedUserIds.length === 0) return;
-    fetchEmployeesForSms();
-    setIsEmployeeDialogOpen(true);
-  };
-
-  const handleConfirmSendSms = async () => {
-    if (!selectedEmployeeForSms) {
-      toast({
-        title: "Error",
-        description: "Please select an employee to send the SMS to.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const targetEmployee = employeesForSms.find(emp => emp.id === selectedEmployeeForSms);
-    if (!targetEmployee || !targetEmployee.phone) {
-      toast({
-        title: "Error",
-        description: "Selected employee phone number not found.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const usersToSendDetails = selectedUserIds
-      .map(id => {
-        const user = allUsers.find(u => u.id === id);
-        return user
-          ? {
-              username: user.username,
-              fullname: user.fullname,
-              phone: user.phone,
-              dueAmount: user.dueAmount || 0,
-            }
-          : null;
-      })
-      .filter(Boolean);
-
-    if (usersToSendDetails.length === 0) {
-      toast({
-        title: "Error",
-        description: "No valid users selected.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsSendingSms(true);
-    try {
-      const response = await fetch("/api/send-due-summary-sms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          employeePhoneNumber: targetEmployee.phone,
-          dueUserDetails: usersToSendDetails,
-        }),
-      });
-
-      const result = await response.json();
-      if (response.ok && result.success) {
-        toast({
-          title: "SMS Sent",
-          description: `Due summary sent to ${targetEmployee.fullname}.`,
-        });
-        setIsEmployeeDialogOpen(false);
-        setSelectedUserIds([]);
-        setSelectedEmployeeForSms(undefined);
-      } else {
-        throw new Error(result.error || "Failed to send SMS");
-      }
-    } catch (error: any) {
-      console.error("SMS error:", error);
-      toast({
-        title: "SMS Error",
-        description: error.message || "Could not send SMS.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSendingSms(false);
-    }
   };
 
    const handleDownloadPdf = async () => {
@@ -335,13 +211,6 @@ export default function EmployeeDueSheetPage() {
                 {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                 Download PDF
             </Button>
-            <Button
-              onClick={handleOpenEmployeeDialog}
-              disabled={selectedUserIds.length === 0 || isDownloadingPdf}
-              className="w-full sm:w-auto bg-accent text-accent-foreground hover:bg-accent/90"
-            >
-              <SendIcon className="mr-2 h-4 w-4" /> Send to Employee
-            </Button>
         </div>
       </div>
 
@@ -349,7 +218,7 @@ export default function EmployeeDueSheetPage() {
         <CardHeader>
           <CardTitle>Outstanding Due Amounts</CardTitle>
           <CardDescription>
-            List of customers with positive due amounts. Select users to send their due details via SMS to an employee.
+            List of customers with positive due amounts.
             {searchTerm && ` Showing results for "${searchTerm}".`}
           </CardDescription>
         </CardHeader>
@@ -372,7 +241,6 @@ export default function EmployeeDueSheetPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[50px]">Select</TableHead>
                     <TableHead>S.No</TableHead>
                     <TableHead>Username (ID)</TableHead>
                     <TableHead>Full Name</TableHead>
@@ -384,17 +252,9 @@ export default function EmployeeDueSheetPage() {
                   {filteredUsers.map((user, index) => (
                     <TableRow
                       key={user.id}
-                      onClick={(e) => handleRowClick(user.id, e)}
+                      onClick={() => handleRowClick(user.id)}
                       className="cursor-pointer hover:bg-muted/50 transition-colors"
-                      data-state={selectedUserIds.includes(user.id) ? "selected" : ""}
                     >
-                      <TableCell data-checkbox-cell="true" onClick={(e) => e.stopPropagation()}>
-                        <Checkbox
-                          checked={selectedUserIds.includes(user.id)}
-                          onCheckedChange={(checked: boolean) => handleSelectUser(user.id, checked)}
-                          aria-label={`Select user ${user.fullname}`}
-                        />
-                      </TableCell>
                       <TableCell>{index + 1}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -418,50 +278,6 @@ export default function EmployeeDueSheetPage() {
           )}
         </CardContent>
       </Card>
-
-      <AlertDialog open={isEmployeeDialogOpen} onOpenChange={setIsEmployeeDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Select Employee to Send SMS</AlertDialogTitle>
-            <AlertDialogDescription>
-              Choose an employee who will receive the due details for the selected {selectedUserIds.length} user(s).
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {loadingEmployees ? (
-            <div className="flex justify-center items-center py-4">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <p className="ml-2">Loading employees...</p>
-            </div>
-          ) : employeesForSms.length === 0 ? (
-            <p className="text-muted-foreground text-center">No employees found.</p>
-          ) : (
-            <Select onValueChange={setSelectedEmployeeForSms} value={selectedEmployeeForSms}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select an employee" />
-              </SelectTrigger>
-              <SelectContent>
-                {employeesForSms.map(emp => (
-                  <SelectItem key={emp.id} value={emp.id}>
-                    {emp.fullname} ({emp.employeeId}) - {emp.phone}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setSelectedEmployeeForSms(undefined)}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmSendSms}
-              disabled={
-                !selectedEmployeeForSms || loadingEmployees || isSendingSms || employeesForSms.length === 0
-              }
-            >
-              {isSendingSms && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm & Send SMS
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

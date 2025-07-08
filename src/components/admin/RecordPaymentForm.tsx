@@ -117,7 +117,7 @@ export function RecordPaymentForm() {
       paymentTime: formatTimeTo12Hour(format(new Date(), "HH:mm")),
       paymentMode: undefined,
       amount: undefined,
-      remarks: "Auction Payment",
+      remarks: "",
       guarantorFullName: "",
       guarantorRelationship: "",
       guarantorPhone: "",
@@ -240,6 +240,8 @@ export function RecordPaymentForm() {
           `guarantorDocs/${values.selectedUserId}/authorization/${values.guarantorAuthorizationDocFile.name}`
         );
       }
+      
+      const finalRemark = values.remarks ? `Auction Payment - ${values.remarks}` : "Auction Payment";
 
       const paymentData: Omit<PaymentRecord, "id" | "recordedAt"> & { recordedAt?: any } = { 
         groupId: selectedGroupObject.id,
@@ -253,7 +255,7 @@ export function RecordPaymentForm() {
         paymentTime: values.paymentTime, 
         paymentMode: values.paymentMode,
         amount: values.amount,
-        remarks: values.remarks || "Auction Payment",
+        remarks: finalRemark,
         virtualTransactionId: generateVirtualId(),
         recordedBy: "Admin",
         collectionLocation: null, // Not applicable for admin payment portal
@@ -284,7 +286,7 @@ export function RecordPaymentForm() {
         paymentTime: formatTimeTo12Hour(format(new Date(), "HH:mm")),
         paymentMode: undefined,
         amount: undefined,
-        remarks: "Auction Payment",
+        remarks: "",
         guarantorFullName: "",
         guarantorRelationship: "",
         guarantorPhone: "",
@@ -357,18 +359,18 @@ export function RecordPaymentForm() {
               name="remarks"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Remarks</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value || "Auction Payment"}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select remark type" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="Auction Payment">Auction Payment</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
+                    <FormLabel>Remarks</FormLabel>
+                    <div className="flex rounded-md border border-input focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                        <span className="px-3 py-2 text-sm text-muted-foreground whitespace-nowrap bg-muted border-r">Auction Payment -</span>
+                        <FormControl>
+                            <Textarea
+                                placeholder="Add optional comments here..."
+                                className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 resize-none"
+                                {...field}
+                            />
+                        </FormControl>
+                    </div>
+                    <FormMessage />
                 </FormItem>
               )}
             />

@@ -81,7 +81,7 @@ export function AddExpenseForm() {
       reason: "",
       fromPerson: "",
       paymentMode: undefined,
-      remarks: "Expenses", // Default for 'spend'
+      remarks: "",
     },
   });
 
@@ -94,22 +94,26 @@ export function AddExpenseForm() {
       reason: "",
       fromPerson: "",
       paymentMode: undefined,
-      remarks: type === 'spend' ? "Expenses" : "", 
+      remarks: "", 
     });
   };
 
   async function onSubmit(values: AddExpenseFormValues) {
     setIsSubmitting(true);
+    
+    const prefix = expenseType === 'spend' ? 'Expense remark - ' : 'Income remark - ';
+    const finalRemark = values.remarks ? `${prefix}${values.remarks}` : prefix.trim();
+    
     let dataToSave: Omit<ExpenseRecord, "id" | "recordedAt" | "virtualTransactionId"> & { recordedAt?: any; virtualTransactionId: string; } = {
         type: expenseType,
         amount: values.amount,
-        remarks: values.remarks || null,
+        remarks: finalRemark,
+        virtualTransactionId: generateVirtualId(),
         date: '', 
         time: null,
         reason: null,
         fromPerson: null,
         paymentMode: null,
-        virtualTransactionId: generateVirtualId(),
     };
 
     if (expenseType === 'spend') {
@@ -125,13 +129,9 @@ export function AddExpenseForm() {
         toast({ title: "Validation Error", description: "Reason must be at least 3 characters for spending.", variant: "destructive" });
         setIsSubmitting(false); return;
       }
-      dataToSave = {
-        ...dataToSave,
-        date: format(values.date, "yyyy-MM-dd"),
-        time: formatTimeTo12Hour(values.time), 
-        reason: values.reason,
-        remarks: values.remarks || "Expenses", 
-      };
+      dataToSave.date = format(values.date, "yyyy-MM-dd");
+      dataToSave.time = formatTimeTo12Hour(values.time);
+      dataToSave.reason = values.reason;
     } else { 
        if (!values.fromPerson || values.fromPerson.trim().length < 3) {
         toast({ title: "Validation Error", description: "'From' field must be at least 3 characters for received income.", variant: "destructive" });
@@ -141,13 +141,9 @@ export function AddExpenseForm() {
         toast({ title: "Validation Error", description: "Payment mode is required for received income.", variant: "destructive" });
         setIsSubmitting(false); return;
       }
-      dataToSave = {
-        ...dataToSave,
-        date: format(values.date || new Date(), "yyyy-MM-dd"), 
-        fromPerson: values.fromPerson,
-        paymentMode: values.paymentMode,
-        remarks: values.remarks || null,
-      };
+      dataToSave.date = format(values.date || new Date(), "yyyy-MM-dd");
+      dataToSave.fromPerson = values.fromPerson;
+      dataToSave.paymentMode = values.paymentMode;
     }
 
     try {
@@ -156,7 +152,8 @@ export function AddExpenseForm() {
         recordedAt: serverTimestamp() as Timestamp,
       });
       toast({ title: "Success", description: `Expense (${expenseType}) recorded successfully.` });
-      router.push(`/admin/payments/expenses?refreshId=${Date.now()}`);
+      const returnPath = router.pathname?.includes('/employee/') ? '/employee/payments/expenses' : '/admin/payments/expenses';
+      router.push(`${returnPath}?refreshId=${Date.now()}`);
     } catch (error) {
       console.error("Expense submission error:", error);
       toast({ title: "Error", description: "Could not record expense. " + (error as Error).message, variant: "destructive" });
@@ -298,22 +295,18 @@ export function AddExpenseForm() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Remarks</FormLabel>
-                   <Select 
-                    onValueChange={field.onChange} 
-                    value={field.value || (expenseType === 'spend' ? "Expenses" : "")}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select remark" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="Expenses">Expenses</SelectItem>
-                      {expenseType === 'received' && (
-                        <SelectItem value="Other Income">Other Income</SelectItem> 
-                      )}
-                    </SelectContent>
-                  </Select>
+                   <div className="flex rounded-md border border-input focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                        <span className="px-3 py-2 text-sm text-muted-foreground whitespace-nowrap bg-muted border-r">
+                            {expenseType === 'spend' ? 'Expense remark -' : 'Income remark -'}
+                        </span>
+                        <FormControl>
+                            <Textarea
+                                placeholder="Add comments here..."
+                                className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 resize-none"
+                                {...field}
+                            />
+                        </FormControl>
+                    </div>
                   <FormMessage />
                 </FormItem>
               )}

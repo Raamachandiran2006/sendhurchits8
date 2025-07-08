@@ -1,9 +1,10 @@
+
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import type { User, Employee } from "@/types";
+import type { User, Employee, Group, AuctionRecord, CollectionRecord } from "@/types";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, orderBy, query } from "firebase/firestore";
+import { collection, getDocs, orderBy, query, where } from "firebase/firestore";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -16,6 +17,7 @@ import {
   Phone,
   Search,
   Send as SendIcon,
+  Download
 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
@@ -32,6 +34,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const formatCurrency = (amount: number | null | undefined) => {
   if (amount === null || amount === undefined || isNaN(amount)) return "₹0.00";
@@ -51,6 +55,7 @@ export default function EmployeeDueSheetPage() {
   const [loadingEmployees, setLoadingEmployees] = useState(false);
   const [selectedEmployeeForSms, setSelectedEmployeeForSms] = useState<string | undefined>(undefined);
   const [isSendingSms, setIsSendingSms] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   useEffect(() => {
     const fetchUsers = async () => {
@@ -193,6 +198,104 @@ export default function EmployeeDueSheetPage() {
     }
   };
 
+   const handleDownloadPdf = async () => {
+    if (filteredUsers.length === 0) {
+        toast({ title: "No Data", description: "No users to download." });
+        return;
+    }
+    setIsDownloadingPdf(true);
+    
+    try {
+        const groupsSnapshot = await getDocs(collection(db, "groups"));
+        const allGroups = groupsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as (Group & {id: string})[];
+        const groupsMap = new Map(allGroups.map(g => [g.id, g]));
+
+        const auctionRecordsSnapshot = await getDocs(collection(db, "auctionRecords"));
+        const allAuctions = auctionRecordsSnapshot.docs.map(doc => doc.data() as AuctionRecord);
+        const auctionsByGroupMap = new Map<string, AuctionRecord[]>();
+        allAuctions.forEach(auction => {
+            if (!auctionsByGroupMap.has(auction.groupId)) {
+                auctionsByGroupMap.set(auction.groupId, []);
+            }
+            auctionsByGroupMap.get(auction.groupId)!.push(auction);
+        });
+        auctionsByGroupMap.forEach(auctions => auctions.sort((a, b) => (b.auctionNumber || 0) - (a.auctionNumber || 0)));
+
+        const userIds = filteredUsers.map(u => u.id);
+        const collectionRecords: CollectionRecord[] = [];
+        for (let i = 0; i < userIds.length; i += 30) {
+            const batchUserIds = userIds.slice(i, i + 30);
+             if (batchUserIds.length > 0) {
+              const collectionsQuery = query(collection(db, "collectionRecords"), where("userId", "in", batchUserIds));
+              const collectionsSnapshot = await getDocs(collectionsQuery);
+              collectionsSnapshot.forEach(doc => collectionRecords.push(doc.data() as CollectionRecord));
+            }
+        }
+        
+        const collectionsByUserAndGroupMap = new Map<string, number>();
+        collectionRecords.forEach(rec => {
+            const key = `${rec.userId}_${rec.groupId}`;
+            const currentTotal = collectionsByUserAndGroupMap.get(key) || 0;
+            collectionsByUserAndGroupMap.set(key, currentTotal + (rec.amount || 0));
+        });
+
+        const pdfData: any[][] = [];
+        let sNo = 1;
+
+        for (const user of filteredUsers) {
+            if (user.groups && user.groups.length > 0) {
+                for (const groupId of user.groups) {
+                    const group = groupsMap.get(groupId);
+                    if (group) {
+                        const latestAuction = auctionsByGroupMap.get(groupId)?.[0];
+                        const totalPaid = collectionsByUserAndGroupMap.get(`${user.id}_${groupId}`) || 0;
+                        
+                        pdfData.push([
+                            sNo++,
+                            group.groupName || 'N/A',
+                            user.fullname,
+                            formatCurrency(group.totalAmount),
+                            group.tenure || 'N/A',
+                            formatCurrency(latestAuction?.finalAmountToBePaid),
+                            formatCurrency(totalPaid),
+                            formatCurrency(user.dueAmount),
+                            user.phone,
+                        ]);
+                    }
+                }
+            } else {
+                 pdfData.push([
+                    sNo++,
+                    'No Group',
+                    user.fullname,
+                    'N/A', 'N/A', 'N/A', 'N/A',
+                    formatCurrency(user.dueAmount),
+                    user.phone,
+                ]);
+            }
+        }
+        
+        const doc = new jsPDF({ orientation: 'landscape' });
+        doc.text("Customer Due Sheet", 14, 15);
+        
+        autoTable(doc, {
+            head: [['S.No', 'Group Name', 'Customer Name', 'Chit Value', 'Total Months', 'Current Instalment', 'Total Paid', 'Total Due', 'Phone Number']],
+            body: pdfData,
+            startY: 20,
+            theme: 'grid'
+        });
+
+        doc.save('due_sheet.pdf');
+        toast({ title: "Success", description: "Due sheet PDF has been downloaded." });
+
+    } catch (error) {
+        console.error("Error generating PDF:", error);
+        toast({ title: "Error", description: `Failed to generate PDF. ${(error as Error).message}`, variant: "destructive" });
+    } finally {
+        setIsDownloadingPdf(false);
+    }
+  };
+
   return (
     <div className="container mx-auto py-8">
       <div className="flex flex-col sm:flex-row justify-between items-center mb-8">
@@ -222,13 +325,24 @@ export default function EmployeeDueSheetPage() {
             className="pl-10 w-full shadow-sm"
           />
         </div>
-        <Button
-          onClick={handleOpenEmployeeDialog}
-          disabled={selectedUserIds.length === 0}
-          className="w-full sm:w-auto bg-accent text-accent-foreground hover:bg-accent/90"
-        >
-          <SendIcon className="mr-2 h-4 w-4" /> Send to Employee
-        </Button>
+        <div className="flex items-center gap-2 mt-4 sm:mt-0 w-full sm:w-auto">
+            <Button 
+                onClick={handleDownloadPdf}
+                disabled={isDownloadingPdf}
+                variant="outline"
+                className="w-full sm:w-auto"
+            >
+                {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                Download PDF
+            </Button>
+            <Button
+              onClick={handleOpenEmployeeDialog}
+              disabled={selectedUserIds.length === 0 || isDownloadingPdf}
+              className="w-full sm:w-auto bg-accent text-accent-foreground hover:bg-accent/90"
+            >
+              <SendIcon className="mr-2 h-4 w-4" /> Send to Employee
+            </Button>
+        </div>
       </div>
 
       <Card className="shadow-xl">

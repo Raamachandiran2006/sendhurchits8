@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form"; 
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"; 
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarIconLucide, Loader2, DollarSign, Save, LocateFixed } from "lucide-react";
@@ -24,6 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import jsPDF from 'jspdf';
+import { Textarea } from "../ui/textarea";
 
 const formatTimeTo12Hour = (timeStr?: string): string => {
   if (!timeStr) return "";
@@ -271,7 +272,7 @@ export function AdminRecordCollectionForm() {
       paymentMode: undefined,
       amount: undefined,
       collectionLocationOption: "User Location",
-      remarks: "Auction Collection",
+      remarks: "",
     },
   });
 
@@ -519,7 +520,7 @@ export function AdminRecordCollectionForm() {
             totalPaidForThisDue: totalPaidForThisSpecificDue,
             balanceForThisInstallment: balanceForThisSpecificInstallment,
             paymentMode: values.paymentMode,
-            remarks: values.remarks || "Auction Collection",
+            remarks: values.remarks ? `Auction remark - ${values.remarks}` : "Auction remark -",
             virtualTransactionId: virtualId,
             recordedByEmployeeName: `Admin: ${admin.fullname}`,
         };
@@ -551,7 +552,7 @@ export function AdminRecordCollectionForm() {
             balanceAmount: balanceAmountAfterPayment,
             totalPaidForThisDue: totalPaidForThisSpecificDue,
             balanceForThisInstallment: balanceForThisSpecificInstallment,
-            remarks: values.remarks || "Auction Collection",
+            remarks: values.remarks ? `Auction remark - ${values.remarks}` : "Auction remark -",
             collectionLocation: collectionLocationToStore,
             recordedByEmployeeId: admin.id,
             recordedByEmployeeName: `Admin: ${admin.fullname}`,
@@ -839,23 +840,24 @@ export function AdminRecordCollectionForm() {
                   {locationError && <Alert variant="destructive"><AlertTitle>Location Error</AlertTitle><AlertDescription>{locationError}</AlertDescription></Alert>}
                 </div>
             </FormItem>
-
-           <FormField
+            
+            <FormField
               control={form.control}
               name="remarks"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Remarks</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value || "Auction Collection"}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select remark type" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="Auction Collection">Auction Collection</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    <FormLabel>Remarks</FormLabel>
+                    <div className="flex rounded-md border border-input focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                        <span className="px-3 py-2 text-sm text-muted-foreground whitespace-nowrap bg-muted border-r">Auction remark -</span>
+                        <FormControl>
+                            <Textarea
+                                placeholder="Add comments here..."
+                                className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 resize-none"
+                                {...field}
+                            />
+                        </FormControl>
+                    </div>
+                    <FormMessage />
                 </FormItem>
               )}
             />

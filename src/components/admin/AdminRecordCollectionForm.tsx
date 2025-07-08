@@ -446,14 +446,14 @@ export function AdminRecordCollectionForm() {
     let userDueBeforePayment: number | null = null;
     let totalPaidForThisSpecificDue: number | null = null;
     let balanceForThisSpecificInstallment: number | null = null;
-
+    let dueNumberForRecord: number | null = null;
 
     try {
         newReceiptNumber = await generateUniqueReceiptNumber();
         if (!newReceiptNumber) throw new Error("Failed to generate unique receipt number.");
 
         let chitAmountForDue: number | null = null;
-        let dueNumberForRecord: number | null = null;
+        
 
         if (selectedAuction && selectedAuction.finalAmountToBePaid !== null && selectedAuction.finalAmountToBePaid !== undefined) {
             chitAmountForDue = selectedAuction.finalAmountToBePaid;
@@ -579,6 +579,53 @@ export function AdminRecordCollectionForm() {
         }
 
         toast({ title: "Collection Recorded", description: `Payment from ${selectedUser.fullname} recorded. ${receiptPdfDownloadUrl ? 'Receipt PDF generated.' : 'Receipt PDF generation failed.'}` });
+
+        // WhatsApp Notification Logic
+        const defaultCountryCode = "+91";
+        const fullPhoneNumber = `${defaultCountryCode}${selectedUser.phone}`;
+        const newDueAmount = (userDueBeforePayment ?? 0) - values.amount;
+
+        const message = 
+`*Sendhur Chits - Payment Receipt*
+
+Receipt No: ${newReceiptNumber}
+Date: ${format(values.paymentDate, "dd-MMM-yyyy")} ${values.paymentTime}
+
+Dear ${selectedUser.fullname},
+We have received a payment of *${formatCurrencyLocal(values.amount)}*.
+
+*Details:*
+Group: ${selectedGroup.groupName}
+Due No.: ${dueNumberForRecord || 'N/A'}
+Mode: ${values.paymentMode}
+
+Balance for this due: ${formatCurrencyLocal(balanceForThisSpecificInstallment)}
+Your new total due: ${formatCurrencyLocal(newDueAmount)}
+
+Thank you!
+
+ஏல விவரங்கள்:
+ரசீது எண்: ${newReceiptNumber}
+தேதி: ${format(values.paymentDate, "dd-MMM-yyyy")} ${values.paymentTime}
+அன்புள்ள ${selectedUser.fullname},
+*${formatCurrencyLocal(values.amount)}* கட்டணம் பெறப்பட்டது.
+விவரங்கள்:
+குழு: ${selectedGroup.groupName}
+தவணை எண்: ${dueNumberForRecord || 'N/A'}
+ செலுத்திய முறை: ${values.paymentMode}
+இந்த தவணைக்கான மீதி: ${formatCurrencyLocal(balanceForThisSpecificInstallment)}
+உங்கள் புதிய மொத்த மீதி: ${formatCurrencyLocal(newDueAmount)}
+நன்றி!
+`;
+
+        const encodedMessage = encodeURIComponent(message);
+        const whatsappUrl = `https://wa.me/${fullPhoneNumber}?text=${encodedMessage}`;
+        window.open(whatsappUrl, '_blank');
+        toast({
+            title: "Action Required",
+            description: `Opening WhatsApp to send receipt to ${selectedUser.fullname}. Please press send.`,
+            duration: 7000,
+        });
 
         router.push(`/admin/collection/receipt/${newCollectionRecordId}`);
     } catch (error) {

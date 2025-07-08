@@ -26,6 +26,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import jsPDF from 'jspdf';
 import { Textarea } from "../ui/textarea";
 
+const formatCurrencyForWhatsapp = (amount: number | null | undefined) => {
+  if (amount === null || amount === undefined || isNaN(amount)) return "N/A";
+  return `Rs. ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
 const formatCurrency = (amount: number | null | undefined) => {
   if (amount === null || amount === undefined || isNaN(amount)) return "N/A";
   return `₹${amount.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -444,13 +449,14 @@ export function RecordCollectionForm() {
     let userDueBeforePayment: number | null = null;
     let totalPaidForThisSpecificDue: number | null = null;
     let balanceForThisSpecificInstallment: number | null = null;
+    let dueNumberForRecord: number | null = null;
 
     try {
       newReceiptNumber = await generateUniqueReceiptNumber();
       if (!newReceiptNumber) throw new Error("Failed to generate unique receipt number.");
 
       let chitAmountForDue: number | null = null;
-      let dueNumberForRecord: number | null = null;
+      
       if (selectedAuction && selectedAuction.finalAmountToBePaid !== null && selectedAuction.finalAmountToBePaid !== undefined) {
           chitAmountForDue = selectedAuction.finalAmountToBePaid;
           dueNumberForRecord = selectedAuction.auctionNumber || null;
@@ -577,6 +583,53 @@ export function RecordCollectionForm() {
 
       toast({ title: "Collection Recorded", description: `Payment from ${selectedUser.fullname} recorded. ${receiptPdfDownloadUrl ? 'Receipt PDF generated.' : 'Receipt PDF generation failed.'}` });
       
+      // WhatsApp Notification Logic
+      const defaultCountryCode = "+91";
+      const fullPhoneNumber = `${defaultCountryCode}${selectedUser.phone}`;
+      const newDueAmount = (userDueBeforePayment ?? 0) - values.amount;
+
+      const message = 
+`*Sendhur Chits - Payment Receipt*
+
+Receipt No: ${newReceiptNumber}
+Date: ${format(values.paymentDate, "dd-MMM-yyyy")} ${values.paymentTime}
+
+Dear ${selectedUser.fullname},
+We have received a payment of *${formatCurrencyForWhatsapp(values.amount)}*.
+
+*Details:*
+Group: ${selectedGroup.groupName}
+Due No.: ${dueNumberForRecord || 'N/A'}
+Mode: ${values.paymentMode}
+
+Balance for this due: ${formatCurrencyForWhatsapp(balanceForThisSpecificInstallment)}
+Your new total due: ${formatCurrencyForWhatsapp(newDueAmount)}
+
+Thank you!
+
+ஏல விவரங்கள்:
+ரசீது எண்: ${newReceiptNumber}
+தேதி: ${format(values.paymentDate, "dd-MMM-yyyy")} ${values.paymentTime}
+அன்புள்ள ${selectedUser.fullname},
+*${formatCurrencyForWhatsapp(values.amount)}* கட்டணம் பெறப்பட்டது.
+விவரங்கள்:
+குழு: ${selectedGroup.groupName}
+தவணை எண்: ${dueNumberForRecord || 'N/A'}
+ செலுத்திய முறை: ${values.paymentMode}
+இந்த தவணைக்கான மீதி: ${formatCurrencyForWhatsapp(balanceForThisSpecificInstallment)}
+உங்கள் புதிய மொத்த மீதி: ${formatCurrencyForWhatsapp(newDueAmount)}
+நன்றி!
+`;
+
+      const encodedMessage = encodeURIComponent(message);
+      const whatsappUrl = `https://wa.me/${fullPhoneNumber}?text=${encodedMessage}`;
+      window.open(whatsappUrl, '_blank');
+      toast({
+          title: "Action Required",
+          description: `Opening WhatsApp to send receipt to ${selectedUser.fullname}. Please press send.`,
+          duration: 7000,
+      });
+
       router.push(`/employee/collection/receipt/${newCollectionRecordId}`);
     } catch (error) {
       console.error("Error recording collection:", error);

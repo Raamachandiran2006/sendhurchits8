@@ -20,6 +20,7 @@ import { collection, addDoc, serverTimestamp, Timestamp } from "firebase/firesto
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import type { CreditRecord } from "@/types";
+import { Textarea } from "../ui/textarea";
 
 const addCreditRecordFormSchema = z.object({
   fromName: z.string().min(3, "From name must be at least 3 characters."),
@@ -27,7 +28,7 @@ const addCreditRecordFormSchema = z.object({
   paymentDate: z.date({ required_error: "Payment date is required." }),
   paymentMode: z.enum(["Cash", "UPI", "Netbanking"], { required_error: "Payment mode is required." }),
   amount: z.coerce.number().positive("Amount must be a positive number."),
-  remarks: z.literal("Credit", { errorMap: () => ({ message: "Remark must be 'Credit'."}) }),
+  remarks: z.string().optional(),
 });
 
 type AddCreditRecordFormValues = z.infer<typeof addCreditRecordFormSchema>;
@@ -43,35 +44,30 @@ export function AddCreditRecordForm() {
     resolver: zodResolver(addCreditRecordFormSchema),
     defaultValues: {
       fromName: "",
-      creditNumber: "", // Default to empty string, which Zod handles for optional
+      creditNumber: "",
       paymentDate: new Date(),
       paymentMode: undefined,
       amount: undefined,
-      remarks: "Credit",
+      remarks: "",
     },
   });
 
   async function onSubmit(values: AddCreditRecordFormValues) {
     setIsSubmitting(true);
     try {
-      // Start with all required fields
       const dataToSave: any = {
         fromName: values.fromName,
         paymentDate: format(values.paymentDate, "yyyy-MM-dd"),
         paymentMode: values.paymentMode,
         amount: values.amount,
-        remarks: "Credit", // This is fixed as per schema
+        remarks: values.remarks ? `Credit remark - ${values.remarks}` : "Credit remark -",
         virtualTransactionId: generateVirtualId(),
         recordedAt: serverTimestamp() as Timestamp,
       };
 
-      // Only add creditNumber if it has a meaningful, non-empty value
       if (values.creditNumber && values.creditNumber.trim() !== "") {
         dataToSave.creditNumber = values.creditNumber.trim();
       }
-      // If values.creditNumber is an empty string or undefined, 
-      // the creditNumber field will NOT be added to dataToSave, 
-      // so it won't be sent to Firestore as undefined.
 
       await addDoc(collection(db, "creditRecords"), dataToSave);
 
@@ -183,18 +179,18 @@ export function AddCreditRecordForm() {
               name="remarks"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Remarks</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value} defaultValue="Credit">
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select remark type" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="Credit">Credit</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
+                    <FormLabel>Remarks</FormLabel>
+                    <div className="flex rounded-md border border-input focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                        <span className="px-3 py-2 text-sm text-muted-foreground whitespace-nowrap bg-muted border-r">Credit remark -</span>
+                        <FormControl>
+                            <Textarea
+                                placeholder="Add comments here..."
+                                className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 resize-none"
+                                {...field}
+                            />
+                        </FormControl>
+                    </div>
+                    <FormMessage />
                 </FormItem>
               )}
             />

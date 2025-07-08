@@ -136,6 +136,8 @@ export interface CollectionRecord {
   receiptPdfUrl?: string | null;
   groupTotalAmount?: number | null; // Total value of the chit group
   auctionDateForReceipt?: string | null; // Date of the auction this collection pertains to
+  totalPaidForThisDue?: number | null;
+  balanceForThisInstallment?: number | null;
 }
 
 // This type is used by the Admin Payment Portal form, and saves to 'paymentRecords'
@@ -173,7 +175,7 @@ export interface CreditRecord {
   paymentDate: string; // YYYY-MM-DD
   paymentMode: "Cash" | "UPI" | "Netbanking";
   amount: number;
-  remarks: "Credit"; // Fixed remark
+  remarks?: string | null;
   recordedAt: import('firebase/firestore').Timestamp;
   virtualTransactionId?: string;
 }

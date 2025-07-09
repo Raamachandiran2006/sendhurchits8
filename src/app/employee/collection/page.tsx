@@ -8,7 +8,7 @@ import { collection, getDocs, orderBy, query as firestoreQuery, Timestamp } from
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { Loader2, ArchiveRestore, PlusCircle, ArrowLeft, ListChecks, ChevronRight, ChevronDown, Filter, Download, Search, ReceiptText } from "lucide-react"; // Added Search
+import { Loader2, ArchiveRestore, PlusCircle, ArrowLeft, ListChecks, ChevronRight, ChevronDown, Filter, Download, Search, ReceiptText, Printer } from "lucide-react"; // Added Printer
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { format, parseISO, subDays, isAfter, startOfDay, endOfDay } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
@@ -117,6 +117,7 @@ export default function EmployeeCollectionPage() {
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [selectedFilter, setSelectedFilter] = useState<CollectionFilterType>("all");
   const [searchTerm, setSearchTerm] = useState(""); // New state for search term
+  const [isPrinting, setIsPrinting] = useState(false);
 
   const toggleRowExpansion = (recordId: string) => {
     setExpandedRows(prev => ({ ...prev, [recordId]: !prev[recordId] }));
@@ -253,6 +254,94 @@ export default function EmployeeCollectionPage() {
     doc.save(`employee_collection_history_${selectedFilter}_search_${searchTerm || 'none'}.pdf`);
   };
 
+  const handlePrint = () => {
+    if (filteredCollectionHistory.length === 0) {
+      alert("No data to print.");
+      return;
+    }
+    setIsPrinting(true);
+
+    const formatCurrencyForPrint = (amount: number | null | undefined) => {
+      if (amount === null || amount === undefined || isNaN(amount)) return "N/A";
+      return `Rs. ${amount.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+    };
+
+    const tableColumn = ["S.No", "Group Name", "User", "Date & Time", "Amount (Rs.)", "Type", "Mode", "Location", "Collected By", "Remarks", "Virtual ID", "Receipt No."];
+    const tableRows = filteredCollectionHistory.map((record, index) => [
+        index + 1,
+        record.groupName,
+        `${record.userFullname} (${record.userUsername})`,
+        `${formatDateSafe(record.paymentDate)} ${record.paymentTime || ''}`,
+        formatCurrencyForPrint(record.amount),
+        record.paymentType,
+        record.paymentMode,
+        record.collectionLocation && record.collectionLocation.startsWith('http') ? "Map Link" : record.collectionLocation || "N/A",
+        record.recordedByEmployeeName || "N/A",
+        record.remarks || "N/A",
+        record.virtualTransactionId || "N/A",
+        record.receiptNumber || "N/A",
+    ]);
+
+    let htmlContent = `
+        <html>
+            <head>
+                <title>Collection History</title>
+                <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+                    table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+                    th, td { border: 1px solid #ccc; padding: 6px; text-align: left; word-break: break-word; }
+                    th { background-color: #f2f2f2; font-weight: bold; }
+                    h1 { font-size: 16pt; }
+                    @media print {
+                        @page { size: landscape; margin: 20mm; }
+                        body { -webkit-print-color-adjust: exact; }
+                    }
+                </style>
+            </head>
+            <body>
+                <h1>Collection History</h1>
+                <table>
+                    <thead>
+                        <tr>${tableColumn.map(h => `<th>${h}</th>`).join('')}</tr>
+                    </thead>
+                    <tbody>
+                        ${tableRows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}
+                    </tbody>
+                </table>
+            </body>
+        </html>
+    `;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'absolute';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow?.document;
+    if (frameDoc) {
+        frameDoc.open();
+        frameDoc.write(htmlContent);
+        frameDoc.close();
+        
+        setTimeout(() => {
+            try {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            } catch (printError) {
+                console.error("Print dialog error:", printError);
+            } finally {
+                document.body.removeChild(iframe);
+                setIsPrinting(false);
+            }
+        }, 500);
+    } else {
+        setIsPrinting(false);
+    }
+  };
+
+
   return (
     <div className="container mx-auto py-8">
       <div className="flex flex-col sm:flex-row justify-between items-center mb-8">
@@ -306,8 +395,12 @@ export default function EmployeeCollectionPage() {
                 <DropdownMenuItem onSelect={() => setSelectedFilter("last30Days")}>Last 30 Days</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button variant="outline" size="sm" onClick={handleDownloadPdf} disabled={filteredCollectionHistory.length === 0} className="w-full sm:w-auto">
+            <Button variant="outline" size="sm" onClick={handleDownloadPdf} disabled={isPrinting || filteredCollectionHistory.length === 0} className="w-full sm:w-auto">
               <Download className="mr-2 h-4 w-4" /> Download PDF
+            </Button>
+            <Button variant="outline" size="sm" onClick={handlePrint} disabled={isPrinting || filteredCollectionHistory.length === 0} className="w-full sm:w-auto">
+              {isPrinting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
+              Print
             </Button>
         </div>
       </div>

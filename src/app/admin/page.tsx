@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Users, Layers, Briefcase, TrendingUp, Loader2, AlertTriangle, Banknote, Wallet, CalendarIcon as CalendarIconLucide, Sheet, Download, PlayCircle } from "lucide-react"; // Added PlayCircle for Generate
+import { Users, Layers, Briefcase, TrendingUp, Loader2, AlertTriangle, Banknote, Wallet, CalendarIcon as CalendarIconLucide, Sheet, Download, PlayCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { collection, getDocs, query, where, Timestamp, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { Group, CollectionRecord, PaymentRecord, SalaryRecord, ExpenseRecord, CreditRecord, DaySheetRow, AuctionRecord } from "@/types";
+import type { Group, CollectionRecord, PaymentRecord, SalaryRecord, ExpenseRecord, CreditRecord, DaySheetRow, AuctionRecord, User } from "@/types";
 import { format as formatDateFns, startOfDay as dateFnsStartOfDay, endOfDay as dateFnsEndOfDay } from "date-fns";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -23,7 +23,7 @@ export default function AdminOverviewPage() {
   const [closedGroupCount, setClosedGroupCount] = useState(0);
   const [employeeCount, setEmployeeCount] = useState(0);
   const [totalCollectionAmount, setTotalCollectionAmount] = useState(0);
-  const [totalPenaltyAmount, setTotalPenaltyAmount] = useState(0);
+  const [totalDueAmount, setTotalDueAmount] = useState(0);
   const [currentBalance, setCurrentBalance] = useState(0);
   const [loadingStats, setLoadingStats] = useState(true);
   const [groupFinancials, setGroupFinancials] = useState<any[]>([]);
@@ -44,6 +44,15 @@ export default function AdminOverviewPage() {
       try {
         const usersSnapshot = await getDocs(collection(db, "users"));
         setUserCount(usersSnapshot.size);
+
+        let calculatedTotalDue = 0;
+        usersSnapshot.forEach(doc => {
+            const user = doc.data() as User;
+            if (!user.isAdmin && user.dueAmount && user.dueAmount > 0) {
+                calculatedTotalDue += user.dueAmount;
+            }
+        });
+        setTotalDueAmount(calculatedTotalDue);
         
         const groupsSnapshot = await getDocs(collection(db, "groups"));
         setGroupCount(groupsSnapshot.size);
@@ -105,7 +114,6 @@ export default function AdminOverviewPage() {
         });
         
         setCurrentBalance(totalReceived - totalSent);
-        setTotalPenaltyAmount(0);
 
         // Group Financials Calculation
         const allGroupsData = groupsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Group));
@@ -494,12 +502,12 @@ export default function AdminOverviewPage() {
         </Card>
         <Card className="shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Overall Penalty</CardTitle>
+            <CardTitle className="text-sm font-medium">Pending Due Amount</CardTitle>
             <AlertTriangle className="h-5 w-5 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            {loadingStats ? <Loader2 className="h-6 w-6 animate-spin" /> : <div className="text-2xl font-bold">{formatCurrency(totalPenaltyAmount)}</div>}
-            <p className="text-xs text-muted-foreground">Total penalties collected</p>
+            {loadingStats ? <Loader2 className="h-6 w-6 animate-spin" /> : <div className="text-2xl font-bold">{formatCurrency(totalDueAmount)}</div>}
+            <p className="text-xs text-muted-foreground">Total outstanding from all users</p>
           </CardContent>
         </Card>
         <Card className="shadow-lg">

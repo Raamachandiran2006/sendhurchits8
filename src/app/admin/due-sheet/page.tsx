@@ -32,6 +32,7 @@ export default function AdminDueSheetPage() {
   const router = useRouter();
   const { toast } = useToast();
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
   
   // State for the new feature
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
@@ -133,13 +134,11 @@ export default function AdminDueSheetPage() {
   };
 
 
-  const handleDownloadPdf = async () => {
+  const generateDueSheetReportData = async () => {
     if (filteredUsers.length === 0) {
-        toast({ title: "No Data", description: "No users to download." });
-        return;
+        toast({ title: "No Data", description: "No users to process." });
+        return null;
     }
-    setIsDownloadingPdf(true);
-    
     try {
         const groupsSnapshot = await getDocs(collection(db, "groups"));
         const allGroups = groupsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as (Group & {id: string})[];
@@ -174,7 +173,7 @@ export default function AdminDueSheetPage() {
             collectionsByUserAndGroupMap.set(key, currentTotal + (rec.amount || 0));
         });
 
-        const pdfData: any[][] = [];
+        const reportData: (string | number)[][] = [];
         let sNo = 1;
 
         for (const user of filteredUsers) {
@@ -185,7 +184,7 @@ export default function AdminDueSheetPage() {
                         const latestAuction = auctionsByGroupMap.get(groupId)?.[0];
                         const totalPaid = collectionsByUserAndGroupMap.get(`${user.id}_${groupId}`) || 0;
                         
-                        pdfData.push([
+                        reportData.push([
                             sNo++,
                             group.groupName || 'N/A',
                             user.fullname,
@@ -199,7 +198,7 @@ export default function AdminDueSheetPage() {
                     }
                 }
             } else {
-                 pdfData.push([
+                 reportData.push([
                     sNo++,
                     'No Group',
                     user.fullname,
@@ -209,7 +208,24 @@ export default function AdminDueSheetPage() {
                 ]);
             }
         }
-        
+        return reportData;
+
+    } catch (error) {
+        console.error("Error generating report data:", error);
+        toast({ title: "Error", description: `Failed to generate report data. ${(error as Error).message}`, variant: "destructive" });
+        return null;
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    setIsDownloadingPdf(true);
+    const pdfData = await generateDueSheetReportData();
+    if (!pdfData) {
+        setIsDownloadingPdf(false);
+        return;
+    }
+    
+    try {
         const doc = new jsPDF({ orientation: 'landscape' });
         doc.text("Customer Due Sheet", 14, 15);
         
@@ -228,6 +244,77 @@ export default function AdminDueSheetPage() {
         toast({ title: "Error", description: `Failed to generate PDF. ${(error as Error).message}`, variant: "destructive" });
     } finally {
         setIsDownloadingPdf(false);
+    }
+  };
+
+  const handlePrintDetailedReport = async () => {
+    setIsPrinting(true);
+    const reportData = await generateDueSheetReportData();
+    if (!reportData) {
+        setIsPrinting(false);
+        return;
+    }
+
+    const tableHeader = ['S.No', 'Group Name', 'Customer Name', 'Chit Value', 'Total Months', 'Current Instalment', 'Total Paid', 'Total Due', 'Phone Number'];
+    
+    let htmlContent = `
+        <html>
+            <head>
+                <title>Customer Due Sheet</title>
+                <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+                    table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+                    th, td { border: 1px solid #ccc; padding: 6px; text-align: left; word-break: break-word; }
+                    th { background-color: #f2f2f2; font-weight: bold; }
+                    h1 { font-size: 16pt; }
+                    @media print {
+                        @page { size: landscape; margin: 20mm; }
+                        body { -webkit-print-color-adjust: exact; }
+                    }
+                </style>
+            </head>
+            <body>
+                <h1>Customer Due Sheet</h1>
+                <table>
+                    <thead>
+                        <tr>${tableHeader.map(h => `<th>${h}</th>`).join('')}</tr>
+                    </thead>
+                    <tbody>
+                        ${reportData.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}
+                    </tbody>
+                </table>
+            </body>
+        </html>
+    `;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'absolute';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow?.document;
+    if (frameDoc) {
+        frameDoc.open();
+        frameDoc.write(htmlContent);
+        frameDoc.close();
+        
+        setTimeout(() => {
+            try {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            } catch (printError) {
+                console.error("Print dialog error:", printError);
+                toast({ title: "Print Error", description: "Could not open print dialog.", variant: "destructive"});
+            } finally {
+                document.body.removeChild(iframe);
+                setIsPrinting(false);
+            }
+        }, 500);
+    } else {
+        toast({ title: "Error", description: "Could not create a document for printing.", variant: "destructive" });
+        setIsPrinting(false);
     }
   };
 
@@ -294,7 +381,7 @@ export default function AdminDueSheetPage() {
 
              <Button 
                 onClick={handleDownloadPdf}
-                disabled={isDownloadingPdf}
+                disabled={isDownloadingPdf || isPrinting}
                 variant="outline"
                 className="w-full sm:w-auto"
             >
@@ -302,11 +389,12 @@ export default function AdminDueSheetPage() {
                 Download PDF
             </Button>
             <Button
-                onClick={() => window.print()}
+                onClick={handlePrintDetailedReport}
+                disabled={isPrinting || isDownloadingPdf}
                 variant="outline"
                 className="w-full sm:w-auto"
             >
-                <Printer className="mr-2 h-4 w-4" />
+                {isPrinting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
                 Print
             </Button>
         </div>

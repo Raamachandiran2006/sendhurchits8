@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, ArrowLeft, Sheet as SheetIcon, UserCircle, Phone, Search, Download, Send } from "lucide-react";
+import { Loader2, ArrowLeft, Sheet as SheetIcon, UserCircle, Phone, Search, Download, Send, Printer } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -300,6 +300,14 @@ export default function AdminDueSheetPage() {
             >
                 {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                 Download PDF
+            </Button>
+            <Button
+                onClick={() => window.print()}
+                variant="outline"
+                className="w-full sm:w-auto"
+            >
+                <Printer className="mr-2 h-4 w-4" />
+                Print
             </Button>
         </div>
       </div>

@@ -18,6 +18,7 @@ import {
   Search,
   Download,
   Send,
+  Printer,
 } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
@@ -306,6 +307,14 @@ export default function EmployeeDueSheetPage() {
             >
                 {isDownloadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                 Download PDF
+            </Button>
+            <Button
+                onClick={() => window.print()}
+                variant="outline"
+                className="w-full sm:w-auto"
+            >
+                <Printer className="mr-2 h-4 w-4" />
+                Print
             </Button>
         </div>
       </div>

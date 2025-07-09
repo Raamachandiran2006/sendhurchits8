@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, ArrowLeft, Sheet as SheetIcon, UserCircle, Phone, Search, Download, Send } from "lucide-react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
@@ -85,6 +85,10 @@ export default function AdminDueSheetPage() {
       user.phone.includes(searchTerm)
     );
   }, [allUsers, searchTerm]);
+  
+  const totalDueAmount = useMemo(() => {
+    return filteredUsers.reduce((sum, user) => sum + (user.dueAmount || 0), 0);
+  }, [filteredUsers]);
 
   const handleRowClick = (userId: string) => {
     router.push(`/admin/users/${userId}#due-sheet`);
@@ -376,6 +380,12 @@ export default function AdminDueSheetPage() {
                     </TableRow>
                   ))}
                 </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-right font-semibold">Total Due:</TableCell>
+                    <TableCell className="text-right font-bold font-mono">{formatCurrency(totalDueAmount)}</TableCell>
+                  </TableRow>
+                </TableFooter>
               </Table>
             </div>
           )}

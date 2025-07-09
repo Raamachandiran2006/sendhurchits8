@@ -108,14 +108,16 @@ export default function AdminOverviewPage() {
         setTotalPenaltyAmount(0);
 
         // Group Financials Calculation
+        const allGroupsData = groupsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Group));
+        const groupsMap = new Map(allGroupsData.map(g => [g.id, g]));
+
         const allAuctionsSnapshot = await getDocs(collection(db, "auctionRecords"));
         const allAuctions = allAuctionsSnapshot.docs.map(doc => doc.data() as AuctionRecord);
 
         const financials: { [key: string]: { groupName: string, totalToCollect: number, totalCollected: number } } = {};
 
-        groupsSnapshot.docs.forEach(groupDoc => {
-            const group = groupDoc.data() as Group;
-            financials[groupDoc.id] = {
+        allGroupsData.forEach(group => {
+            financials[group.id] = {
                 groupName: group.groupName,
                 totalToCollect: 0,
                 totalCollected: 0
@@ -123,8 +125,15 @@ export default function AdminOverviewPage() {
         });
 
         allAuctions.forEach(auction => {
-            if (auction.groupId && financials[auction.groupId] && typeof auction.winningBidAmount === 'number') {
-                financials[auction.groupId].totalToCollect += auction.winningBidAmount || 0;
+            if (auction.groupId && financials[auction.groupId]) {
+                const group = groupsMap.get(auction.groupId);
+                const totalPeople = group?.totalPeople;
+                const installmentAmount = auction.finalAmountToBePaid;
+
+                if (typeof totalPeople === 'number' && totalPeople > 0 && typeof installmentAmount === 'number') {
+                    const amountForThisAuction = installmentAmount * totalPeople;
+                    financials[auction.groupId].totalToCollect += amountForThisAuction;
+                }
             }
         });
 

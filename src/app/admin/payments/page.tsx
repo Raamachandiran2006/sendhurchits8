@@ -3,7 +3,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpenCheck, Landmark, Receipt, Globe, ArrowLeft, CreditCard, Banknote } from "lucide-react";
+import { BookOpenCheck, Landmark, Receipt, Globe, ArrowLeft, CreditCard, Banknote, TrendingDown } from "lucide-react";
 import Link from "next/link";
 
 export default function AdminPaymentsPage() {
@@ -83,7 +83,7 @@ export default function AdminPaymentsPage() {
               <Banknote className="h-6 w-6 text-accent" />
               <CardTitle>Credit</CardTitle>
             </div>
-            <CardDescription>Record and manage credit transactions.</CardDescription>
+            <CardDescription>Record and manage credit (incoming) transactions.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild variant="outline" className="w-full">
@@ -93,6 +93,24 @@ export default function AdminPaymentsPage() {
             </Button>
           </CardContent>
         </Card>
+
+        <Card className="shadow-lg hover:shadow-xl transition-shadow">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+                <TrendingDown className="h-6 w-6 text-accent" />
+                <CardTitle>Debit</CardTitle>
+            </div>
+            <CardDescription>Record and manage debit (outgoing) transactions.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild variant="outline" className="w-full">
+                <Link href="/admin/payments/debit">
+                    Manage Debit
+                </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
 
         <Card className="shadow-lg hover:shadow-xl transition-shadow">
           <CardHeader>

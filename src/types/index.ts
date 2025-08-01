@@ -180,6 +180,18 @@ export interface CreditRecord {
   virtualTransactionId?: string;
 }
 
+export interface DebitRecord {
+  id: string; // Firestore document ID
+  toName: string;
+  debitNumber?: string; // Optional debit/loan agreement number
+  paymentDate: string; // YYYY-MM-DD
+  paymentMode: "Cash" | "UPI" | "Netbanking";
+  amount: number;
+  remarks?: string | null;
+  recordedAt: import('firebase/firestore').Timestamp;
+  virtualTransactionId?: string;
+}
+
 export interface DaySheetRow {
   sno: number;
   date: string; // YYYY-MM-DD

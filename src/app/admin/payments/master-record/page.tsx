@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react"; 
-import type { CollectionRecord, ExpenseRecord, SalaryRecord, PaymentRecord as AdminPaymentRecord, CreditRecord } from "@/types";
+import type { CollectionRecord, ExpenseRecord, SalaryRecord, PaymentRecord as AdminPaymentRecord, CreditRecord, DebitRecord } from "@/types";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, orderBy, query as firestoreQuery, Timestamp } from "firebase/firestore";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -152,6 +152,7 @@ export default function MasterRecordPage() {
           { name: "salaryRecords", type: "Salary" as const, dateField: "recordedAt" },
           { name: "expenses", type: "Expense" as const, dateField: "recordedAt" },
           { name: "creditRecords", type: "Credit" as const, dateField: "recordedAt"},
+          { name: "debitRecords", type: "Debit" as const, dateField: "recordedAt"},
         ];
 
         const promises = collectionsToFetch.map(c => 
@@ -245,6 +246,21 @@ export default function MasterRecordPage() {
                   mode: record.paymentMode,
                   remarksOrSource: record.remarks || `Credit from ${record.fromName}`,
                   originalSource: "Credit",
+                  virtualTransactionId: record.virtualTransactionId,
+                };
+              } else if (sourceType === "Debit" && data) {
+                const record = data as DebitRecord;
+                transformed = {
+                  id,
+                  transactionDisplayId: `DEB-${record.virtualTransactionId || id.substring(0,6)}`,
+                  direction: "Sent",
+                  dateTime: parseDateTimeForSort(record.paymentDate, undefined, record.recordedAt),
+                  fromParty: "Sendhur Chits (Company)",
+                  toParty: record.toName,
+                  amount: record.amount,
+                  mode: record.paymentMode,
+                  remarksOrSource: record.remarks || `Debit to ${record.toName}`,
+                  originalSource: "Debit",
                   virtualTransactionId: record.virtualTransactionId,
                 };
               }
@@ -545,4 +561,3 @@ export default function MasterRecordPage() {
     </div>
   );
 }
-

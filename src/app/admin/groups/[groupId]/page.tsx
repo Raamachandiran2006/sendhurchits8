@@ -40,7 +40,8 @@ import {
   ChevronDown,
   Filter,
   Download,
-  PercentIcon
+  PercentIcon,
+  Printer
 } from "lucide-react";
 import {
   AlertDialog,
@@ -260,6 +261,7 @@ export default function AdminGroupDetailPage() {
   const [loadingPaymentHistory, setLoadingPaymentHistory] = useState(true);
   const [expandedPaymentRows, setExpandedPaymentRows] = useState<Record<string, boolean>>({});
   const [selectedPaymentFilter, setSelectedPaymentFilter] = useState<PaymentFilterType>("all");
+  const [isPrinting, setIsPrinting] = useState(false);
 
 
   const auctionForm = useForm<AuctionDetailsFormValues>({
@@ -467,6 +469,81 @@ export default function AdminGroupDetailPage() {
       },
     });
     doc.save(`payment_history_${group.groupName.replace(/\s+/g, '_')}_${selectedPaymentFilter}.pdf`);
+  };
+
+  const handlePrintMembers = () => {
+    if (!group || membersDetails.length === 0) {
+      toast({ title: "No Data", description: "There are no members in this group to print.", variant: "default"});
+      return;
+    }
+    setIsPrinting(true);
+
+    const tableHeader = ['S.No', 'Full Name', 'Phone Number'];
+    const tableRows = membersDetails.map((member, index) => [
+      index + 1,
+      member.fullname,
+      member.phone || "N/A"
+    ]);
+
+    let htmlContent = `
+        <html>
+            <head>
+                <title>Group Members - ${group.groupName}</title>
+                <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; }
+                    table { width: 100%; border-collapse: collapse; font-size: 12pt; }
+                    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+                    th { background-color: #f2f2f2; font-weight: bold; }
+                    h1 { font-size: 18pt; margin-bottom: 20px; }
+                    @media print {
+                        @page { size: portrait; margin: 20mm; }
+                        body { -webkit-print-color-adjust: exact; }
+                    }
+                </style>
+            </head>
+            <body>
+                <h1>Group Members: ${group.groupName}</h1>
+                <table>
+                    <thead>
+                        <tr>${tableHeader.map(h => `<th>${h}</th>`).join('')}</tr>
+                    </thead>
+                    <tbody>
+                        ${tableRows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}
+                    </tbody>
+                </table>
+            </body>
+        </html>
+    `;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'absolute';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentWindow?.document;
+    if (frameDoc) {
+        frameDoc.open();
+        frameDoc.write(htmlContent);
+        frameDoc.close();
+        
+        setTimeout(() => {
+            try {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            } catch (printError) {
+                console.error("Print dialog error:", printError);
+                toast({ title: "Print Error", description: "Could not open print dialog.", variant: "destructive"});
+            } finally {
+                document.body.removeChild(iframe);
+                setIsPrinting(false);
+            }
+        }, 500);
+    } else {
+        toast({ title: "Error", description: "Could not create a document for printing.", variant: "destructive" });
+        setIsPrinting(false);
+    }
   };
 
 
@@ -735,13 +812,19 @@ export default function AdminGroupDetailPage() {
 
       <Card className="shadow-xl">
         <CardHeader>
-          <div className="flex items-center gap-3">
-            <UserIcon className="h-8 w-8 text-primary" />
-            <div>
-              <CardTitle className="text-2xl font-bold text-foreground">Group Members</CardTitle>
-              <CardDescription>Details of users in this group.</CardDescription>
+            <div className="flex justify-between items-center">
+                <div className="flex items-center gap-3">
+                    <UserIcon className="h-8 w-8 text-primary" />
+                    <div>
+                        <CardTitle className="text-2xl font-bold text-foreground">Group Members</CardTitle>
+                        <CardDescription>Details of users in this group.</CardDescription>
+                    </div>
+                </div>
+                <Button variant="outline" size="sm" onClick={handlePrintMembers} disabled={isPrinting || membersDetails.length === 0}>
+                    {isPrinting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
+                    Print Members List
+                </Button>
             </div>
-          </div>
         </CardHeader>
         <CardContent>
           {membersDetails.length === 0 ? (

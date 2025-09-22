@@ -9,7 +9,7 @@ import { Users, Layers, Briefcase, TrendingUp, Loader2, AlertTriangle, Banknote,
 import { useEffect, useState } from "react";
 import { collection, getDocs, query, where, Timestamp, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { Group, CollectionRecord, PaymentRecord, SalaryRecord, ExpenseRecord, CreditRecord, DaySheetRow, AuctionRecord, User } from "@/types";
+import type { Group, CollectionRecord, PaymentRecord, SalaryRecord, ExpenseRecord, CreditRecord, DebitRecord, DaySheetRow, AuctionRecord, User } from "@/types";
 import { format as formatDateFns, startOfDay as dateFnsStartOfDay, endOfDay as dateFnsEndOfDay } from "date-fns";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -113,6 +113,12 @@ export default function AdminOverviewPage() {
           }
         });
         
+        const debitSnapshot = await getDocs(collection(db, "debitRecords"));
+        debitSnapshot.forEach(doc => {
+          const data = doc.data() as DebitRecord;
+          if (data.amount && typeof data.amount === 'number') totalSent += data.amount;
+        });
+
         setCurrentBalance(totalReceived - totalSent);
 
         // Group Financials Calculation

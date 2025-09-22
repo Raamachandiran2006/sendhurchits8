@@ -65,7 +65,7 @@ const optionalFileSchema = z.custom<File>((val) => val instanceof File, "File is
 
 const recordPaymentFormSchema = z.object({
   selectedGroupId: z.string().min(1, "Please select a Group."),
-  selectedAuctionId: z.string().min(1, "Auction number is required."), // Made compulsory
+  selectedAuctionId: z.string().min(1, "Auction number is required."),
   selectedUserId: z.string().min(1, "Please select a User."),
   paymentDate: z.date({ required_error: "Payment date is required." }),
   paymentTime: z.string().min(1, "Payment time is required."),
@@ -73,12 +73,12 @@ const recordPaymentFormSchema = z.object({
   amount: z.coerce.number().int("Amount must be a whole number.").positive("Amount must be a positive number."),
   remarks: z.string().optional(),
   // Guarantor fields
-  guarantorFullName: z.string().optional().or(z.literal('')),
-  guarantorRelationship: z.string().optional().or(z.literal('')),
-  guarantorPhone: z.string().regex(/^\d{10}$/, "Phone number must be 10 digits").optional().or(z.literal('')),
-  guarantorAddress: z.string().optional().or(z.literal('')),
-  guarantorAadhaarNumber: z.string().regex(/^\d{12}$/, "Aadhaar must be 12 digits").optional().or(z.literal('')),
-  guarantorPanCardNumber: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Invalid PAN format").optional().or(z.literal('')),
+  guarantorFullName: z.string().optional(),
+  guarantorRelationship: z.string().optional(),
+  guarantorPhone: z.string().optional().refine(val => !val || /^\d{10}$/.test(val), { message: "Phone number must be 10 digits if provided." }),
+  guarantorAddress: z.string().optional(),
+  guarantorAadhaarNumber: z.string().optional().refine(val => !val || /^\d{12}$/.test(val), { message: "Aadhaar must be 12 digits if provided." }),
+  guarantorPanCardNumber: z.string().optional().refine(val => !val || /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(val), { message: "Invalid PAN format." }),
   guarantorAuthorizationDocFile: optionalFileSchema,
 });
 
@@ -111,7 +111,7 @@ export function RecordPaymentForm() {
     resolver: zodResolver(recordPaymentFormSchema),
     defaultValues: {
       selectedGroupId: "",
-      selectedAuctionId: "", // Changed from undefined to empty string for required validation
+      selectedAuctionId: "",
       selectedUserId: "",
       paymentDate: new Date(),
       paymentTime: formatTimeTo12Hour(format(new Date(), "HH:mm")),
@@ -258,11 +258,10 @@ export function RecordPaymentForm() {
         remarks: finalRemark,
         virtualTransactionId: generateVirtualId(),
         recordedBy: "Admin",
-        collectionLocation: null, // Not applicable for admin payment portal
-        paymentType: null, // Not applicable for this form's payment record type
-        recordedByEmployeeId: null, // Admin is recording
-        recordedByEmployeeName: "Admin", // Admin is recording
-        // Guarantor fields
+        collectionLocation: null,
+        paymentType: null,
+        recordedByEmployeeId: null,
+        recordedByEmployeeName: "Admin",
         guarantorFullName: values.guarantorFullName || undefined,
         guarantorRelationship: values.guarantorRelationship || undefined,
         guarantorPhone: values.guarantorPhone || undefined,
@@ -306,12 +305,10 @@ export function RecordPaymentForm() {
   return (
     <Card className="shadow-xl w-full max-w-2xl mx-auto">
       <CardHeader>
-        {/* Title usually comes from the page itself */}
       </CardHeader>
       <CardContent>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* Group and User Selection */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <FormField control={form.control} name="selectedGroupId" render={({ field }) => (<FormItem><FormLabel>Group Name</FormLabel><Select onValueChange={field.onChange} value={field.value} disabled={loadingGroups}><FormControl><SelectTrigger><SelectValue placeholder={loadingGroups ? "Loading groups..." : "Select a group"} /></SelectTrigger></FormControl><SelectContent>{groups.map((group) => (<SelectItem key={group.id} value={group.id}>{group.groupName}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
               <FormItem><FormLabel>Group ID</FormLabel><Input readOnly value={selectedGroupObject?.id || ""} placeholder="Auto-filled" /></FormItem>
@@ -319,7 +316,6 @@ export function RecordPaymentForm() {
             <FormField control={form.control} name="selectedAuctionId" render={({ field }) => (<FormItem><FormLabel>Auction No</FormLabel><Select onValueChange={field.onChange} value={field.value} disabled={!watchedGroupId || loadingAuctions}><FormControl><SelectTrigger><SelectValue placeholder={!watchedGroupId ? "Select group first" : (loadingAuctions ? "Loading auctions..." : "Select an auction")} /></SelectTrigger></FormControl><SelectContent>{groupAuctions.map((auction) => (<SelectItem key={auction.id} value={auction.id}>Auction #{auction.auctionNumber} - {auction.auctionMonth}</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
             <FormField control={form.control} name="selectedUserId" render={({ field }) => (<FormItem><FormLabel>User</FormLabel><Select onValueChange={field.onChange} value={field.value} disabled={!watchedGroupId || loadingMembers}><FormControl><SelectTrigger><SelectValue placeholder={!watchedGroupId ? "Select group first" : (loadingMembers ? "Loading members..." : "Select a user")} /></SelectTrigger></FormControl><SelectContent>{groupMembers.map((member) => (<SelectItem key={member.id} value={member.id}>{member.fullname} (@{member.username})</SelectItem>))}</SelectContent></Select><FormMessage /></FormItem>)} />
             
-            {/* Payment Details */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <FormField control={form.control} name="paymentDate" render={({ field }) => (<FormItem className="flex flex-col"><FormLabel>Payment Date</FormLabel><Popover><PopoverTrigger asChild><FormControl><Button variant={"outline"} className={cn("w-full pl-3 text-left font-normal", !field.value && "text-muted-foreground")}>{field.value ? format(field.value, "PPP") : <span>Pick a date</span>}<CalendarIconLucide className="ml-auto h-4 w-4 opacity-50" /></Button></FormControl></PopoverTrigger><PopoverContent className="w-auto p-0" align="start"><Calendar mode="single" selected={field.value} onSelect={field.onChange} initialFocus /></PopoverContent></Popover><FormMessage /></FormItem>)} />
               <FormField control={form.control} name="paymentTime" render={({ field }) => (<FormItem><FormLabel>Payment Time</FormLabel><FormControl><Input type="time" value={formatTimeTo24HourInput(field.value)} onChange={(e) => field.onChange(e.target.value ? formatTimeTo12Hour(e.target.value) : "")} /></FormControl><FormMessage /></FormItem>)} />
@@ -376,7 +372,6 @@ export function RecordPaymentForm() {
             />
 
 
-            {/* Guarantor Details */}
             <Separator className="my-8" />
             <div className="space-y-4">
               <h3 className="text-lg font-medium text-foreground">Guarantor Details (Optional)</h3>

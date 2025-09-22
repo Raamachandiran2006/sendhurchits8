@@ -121,7 +121,6 @@ export default function AdminOverviewPage() {
 
         setCurrentBalance(totalReceived - totalSent);
 
-        // Group Financials Calculation
         const allGroupsData = groupsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Group));
         const groupsMap = new Map(allGroupsData.map(g => [g.id, g]));
 
@@ -216,6 +215,10 @@ export default function AdminOverviewPage() {
       const expensesSpendBeforeSnap = await getDocs(query(collection(db, "expenses"), where("type", "==", "spend"), where("recordedAt", "<", startOfTargetDay)));
       expensesSpendBeforeSnap.forEach(doc => openingBalance -= (doc.data() as ExpenseRecord).amount || 0);
 
+      const debitsBeforeSnap = await getDocs(query(collection(db, "debitRecords"), where("recordedAt", "<", startOfTargetDay)));
+      debitsBeforeSnap.forEach(doc => openingBalance -= (doc.data() as DebitRecord).amount || 0);
+
+
       // Fetch Today's Transactions
       const collectionsTodaySnap = await getDocs(query(collection(db, "collectionRecords"), where("recordedAt", ">=", startOfTargetDay), where("recordedAt", "<=", endOfTargetDay)));
       collectionsTodaySnap.forEach(doc => {
@@ -268,6 +271,20 @@ export default function AdminOverviewPage() {
         todayTransactions.push(transaction);
         todayTotalCredits += transaction.credit;
       });
+      
+      const debitsTodaySnap = await getDocs(query(collection(db, "debitRecords"), where("recordedAt", ">=", startOfTargetDay), where("recordedAt", "<=", endOfTargetDay)));
+      debitsTodaySnap.forEach(doc => {
+        const data = doc.data() as DebitRecord;
+         const transaction: DaySheetRow = {
+          sno: 0, date: formattedTargetDate, particulars: "Other Debit",
+          credit: 0, debit: data.amount || 0,
+          remarks: `To ${data.toName} (Debit No: ${data.debitNumber || 'N/A'})`,
+          _timestamp: data.recordedAt.toDate()
+        };
+        todayTransactions.push(transaction);
+        todayTotalDebits += transaction.debit;
+      });
+
 
       const expensesTodaySnap = await getDocs(query(collection(db, "expenses"), where("recordedAt", ">=", startOfTargetDay), where("recordedAt", "<=", endOfTargetDay)));
       expensesTodaySnap.forEach(doc => {
@@ -418,8 +435,7 @@ export default function AdminOverviewPage() {
       tableRows.push(rowData);
     });
     
-    // Add totals row for the day's transactions
-    tableRows.splice(tableRows.length -1, 0, [ // Insert before closing balance
+    tableRows.splice(tableRows.length -1, 0, [
         {content: "Total for the Day:", colSpan: 3, styles: {halign: 'right', fontStyle: 'bold'}},
         {content: formatCurrencyPdf(creditsForDay), styles: {halign: 'right', fontStyle: 'bold'}},
         {content: formatCurrencyPdf(debitsForDay), styles: {halign: 'right', fontStyle: 'bold'}},

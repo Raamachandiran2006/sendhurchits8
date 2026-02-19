@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -14,7 +13,7 @@ import { Calendar as CalendarIconLucide, Loader2, PlayCircle, DollarSign, CheckC
 import { Calendar } from "@/components/ui/calendar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { format, parseISO } from "date-fns";
+import { format, parseISO, addMonths } from "date-fns";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, getDocs, query, where, doc, updateDoc, serverTimestamp, Timestamp, orderBy, writeBatch, getDoc } from "firebase/firestore";
 import type { Group, User, AuctionRecord } from "@/types";
@@ -50,7 +49,6 @@ const formatTimeTo12Hour = (timeStr?: string): string => {
 const formatTimeTo24HourInput = (timeStr?: string): string => {
     if (!timeStr) return "";
     if (/^([01]\d|2[0-3]):([0-5]\d)$/.test(timeStr)) return timeStr;
-
     const lowerTime = timeStr.toLowerCase();
     const match = lowerTime.match(/(\d{1,2}):(\d{2})\s*(am|pm)/);
     if (match) {
@@ -106,6 +104,7 @@ export function StartAuctionForm() {
   const { watch, setValue, reset, control, setError: setFormError } = form;
   const watchedGroupId = watch("selectedGroupId");
   const watchedWinnerUserId = watch("winnerUserId");
+  const watchedAuctionNumber = watch("auctionNumber"); // Watch for auction number changes
 
   useEffect(() => {
     const fetchGroupsData = async () => {
@@ -156,26 +155,8 @@ export function StartAuctionForm() {
     setSelectedGroup(currentSelectedGroup || null);
 
     if (currentSelectedGroup) {
-      setValue("auctionMonth", currentSelectedGroup.auctionMonth || "");
-      if (currentSelectedGroup.auctionScheduledDate) {
-        try {
-          const dateParts = currentSelectedGroup.auctionScheduledDate.split('-');
-          const localDate = dateParts.length === 3
-            ? new Date(parseInt(dateParts[0]), parseInt(dateParts[1]) - 1, parseInt(dateParts[2]))
-            : parseISO(currentSelectedGroup.auctionScheduledDate);
-          if (!isNaN(localDate.getTime())) {
-            setValue("auctionDate", localDate);
-          } else {
-             setValue("auctionDate", new Date());
-          }
-        } catch (e) {
-          console.warn("Could not parse auctionScheduledDate:", currentSelectedGroup.auctionScheduledDate, e);
-          setValue("auctionDate", new Date());
-        }
-      } else {
-        setValue("auctionDate", new Date());
-      }
-      setValue("auctionTime", currentSelectedGroup.auctionScheduledTime || "");
+      // Set values that don't depend on async data first
+      setValue("auctionTime", currentSelectedGroup.auctionScheduledTime || formatTimeTo12Hour(format(new Date(), "HH:mm")));
       setValue("auctionMode", currentSelectedGroup.biddingType === "auction" ? "Manual" : (currentSelectedGroup.biddingType === "random" ? "Online" : (currentSelectedGroup.biddingType === "pre-fixed" ? "Online" : "Manual")));
 
       const groupTotalAmount = typeof currentSelectedGroup.totalAmount === 'number' ? currentSelectedGroup.totalAmount : 0;
@@ -236,6 +217,7 @@ export function StartAuctionForm() {
                     defaultAuctionNumber = 1;
                 }
             }
+            // Set the default auction number, which will trigger the other useEffect
             setValue("auctionNumber", defaultAuctionNumber, { shouldValidate: true });
         } catch (error) {
           console.error("Error fetching group members or auction history:", error);
@@ -260,6 +242,25 @@ export function StartAuctionForm() {
     }
     setValue("winnerUserId", "");
   }, [watchedGroupId, groups, setValue, toast, reset, form, preselectedGroupId]);
+  
+  // New useEffect to handle auto-calculation of dates based on auction number
+  useEffect(() => {
+    if (selectedGroup && selectedGroup.startDate && watchedAuctionNumber) {
+      try {
+        const startDate = parseISO(selectedGroup.startDate);
+        if (!isNaN(startDate.getTime())) {
+          // Calculate the new auction date by adding months to the start date
+          const newAuctionDate = addMonths(startDate, watchedAuctionNumber - 1);
+          
+          setValue("auctionDate", newAuctionDate, { shouldValidate: true });
+          setValue("auctionMonth", format(newAuctionDate, "MMMM yyyy"), { shouldValidate: true });
+        }
+      } catch (e) {
+        console.warn(`Could not auto-calculate date for auction #${watchedAuctionNumber}`, e);
+      }
+    }
+  }, [watchedAuctionNumber, selectedGroup, setValue]);
+
 
   const getSelectedWinner = useCallback(() => {
     return groupMembers.find(member => member.id === watchedWinnerUserId) || null;
@@ -390,7 +391,6 @@ export function StartAuctionForm() {
 
       if (calculatedFinalAmountToBePaid !== null && calculatedFinalAmountToBePaid > 0) {
           const batch = writeBatch(db);
-          const nonWinningMembers = groupMembers.filter(member => member.id !== winnerUser.id);
           
           for (const member of groupMembers) { // Update for ALL members
             const userDocRef = doc(db, "users", member.id);

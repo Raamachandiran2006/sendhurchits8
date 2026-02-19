@@ -4,9 +4,9 @@ export interface User {
   username: string; // Auto-generated unique ID (e.g., user001), not for login
   fullname: string;
   phone: string; // Used for login, must be unique
-  dob: string; // YYYY-MM-DD
+  dob?: string; // YYYY-MM-DD
   password?: string; // Stored for custom auth, SHOULD BE HASHED in a real app
-  address: string;
+  address?: string;
   referralSourceName?: string;
   referralSourcePhone?: string;
   referralSourceAddress?: string;

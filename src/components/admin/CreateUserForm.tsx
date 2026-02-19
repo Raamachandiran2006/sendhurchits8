@@ -31,44 +31,36 @@ const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const ACCEPTED_DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png"];
 
-const fileSchema = z.custom<File>((val) => val instanceof File, "File is required")
+const optionalFileSchema = z.custom<File>((val) => val instanceof File)
   .refine((file) => file.size <= MAX_FILE_SIZE_BYTES, `Max file size is ${MAX_FILE_SIZE_MB}MB.`)
   .refine(
     (file) => ACCEPTED_DOCUMENT_TYPES.includes(file.type),
     "Only .pdf, .jpg, .jpeg, .png files are accepted for documents."
-  );
+  ).optional().nullable();
 
-const imageFileSchema = z.custom<File>((val) => val instanceof File, "Image file is required")
+const optionalImageFileSchema = z.custom<File>((val) => val instanceof File)
   .refine((file) => file.size <= MAX_FILE_SIZE_BYTES, `Max file size is ${MAX_FILE_SIZE_MB}MB.`)
   .refine(
     (file) => ACCEPTED_IMAGE_TYPES.includes(file.type),
     "Only .jpg, .jpeg, .png files are accepted for images."
-  );
+  ).optional().nullable();
 
 const createUserFormSchema = z.object({
   fullname: z.string().min(3, "Full name must be at least 3 characters"),
   phone: z.string().regex(/^\d{10}$/, "Phone number must be 10 digits"),
-  dob: z.date({ required_error: "Date of birth is required." }),
-  address: z.string().min(10, "Address must be at least 10 characters"),
+  dob: z.date().optional().nullable(),
+  address: z.string().optional(),
   referralSourceName: z.string().optional(),
   referralSourcePhone: z.string().regex(/^\d{10}$/, "Referral phone must be 10 digits").optional().or(z.literal('')),
   referralSourceAddress: z.string().optional(),
-  aadhaarCard: fileSchema,
-  panCard: fileSchema,
-  recentPhotographFile: imageFileSchema.nullable().optional(),
+  aadhaarCard: optionalFileSchema,
+  panCard: optionalFileSchema,
+  recentPhotographFile: optionalImageFileSchema,
   recentPhotographWebcamDataUrl: z.string().nullable().optional(),
   isAdmin: z.boolean().default(false).optional(),
   dueType: z.enum(["Day", "Week", "Month"], {
     errorMap: () => ({ message: "Please select a valid due type." }),
   }).optional(),
-}).superRefine((data, ctx) => {
-  if (!data.recentPhotographFile && !data.recentPhotographWebcamDataUrl) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Please upload or capture a recent photograph.",
-      path: ["recentPhotographFile"], 
-    });
-  }
 });
 
 type CreateUserFormValues = z.infer<typeof createUserFormSchema>;
@@ -203,6 +195,7 @@ export function CreateUserForm() {
       let panCardUrl = "";
       let photoUrl = "";
 
+      
       if (values.aadhaarCard) {
         aadhaarCardUrl = await uploadFile(values.aadhaarCard, `userFiles/${values.phone}/aadhaar/${values.aadhaarCard.name}`);
       }
@@ -238,9 +231,9 @@ export function CreateUserForm() {
         username: newUsername, 
         fullname: values.fullname,
         phone: values.phone, 
-        dob: format(values.dob, "yyyy-MM-dd"),
+        dob: values.dob ? format(values.dob, "yyyy-MM-dd") : "",
         password: values.phone, // Using phone number as password
-        address: values.address,
+        address: values.address || "",
         referralSourceName: values.referralSourceName || "",
         referralSourcePhone: values.referralSourcePhone || "",
         referralSourceAddress: values.referralSourceAddress || "",
@@ -319,7 +312,7 @@ export function CreateUserForm() {
               />
               <FormField control={form.control} name="dob" render={({ field }) => (
                   <FormItem className="flex flex-col">
-                    <FormLabel>Date of Birth</FormLabel>
+                    <FormLabel>Date of Birth (Optional)</FormLabel>
                     <Popover>
                       <PopoverTrigger asChild><FormControl>
                           <Button variant={"outline"} className={cn("w-full pl-3 text-left font-normal", !field.value && "text-muted-foreground")}>
@@ -327,7 +320,7 @@ export function CreateUserForm() {
                             <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                           </Button></FormControl></PopoverTrigger>
                       <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar mode="single" captionLayout="dropdown-buttons" selected={field.value} onSelect={field.onChange} fromDate={hundredYearsAgo} toDate={today} disabled={(date) => date > new Date() || date < hundredYearsAgo} defaultMonth={subYears(new Date(), 18)} initialFocus/>
+                        <Calendar mode="single" captionLayout="dropdown-buttons" selected={field.value ?? undefined} onSelect={field.onChange} fromDate={hundredYearsAgo} toDate={today} disabled={(date) => date > new Date() || date < hundredYearsAgo} defaultMonth={subYears(new Date(), 18)} initialFocus/>
                       </PopoverContent>
                     </Popover>
                     <FormMessage />
@@ -338,7 +331,7 @@ export function CreateUserForm() {
             
             <FormField control={form.control} name="address" render={({ field }) => (
                 <FormItem>
-                  <FormLabel>User's Address</FormLabel>
+                  <FormLabel>User's Address (Optional)</FormLabel>
                   <FormControl><Textarea placeholder="Enter user's full address" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
@@ -398,13 +391,13 @@ export function CreateUserForm() {
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">Document Uploads</CardTitle>
+                <CardTitle className="text-lg">Document Uploads (Optional)</CardTitle>
                 <CardDescription>Please upload PDF or image files (max ${MAX_FILE_SIZE_MB}MB each).</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField control={form.control} name="aadhaarCard" render={({ field: { onChange, value, ...rest }}) => (
                     <FormItem>
-                      <FormLabel>Aadhaar Card</FormLabel>
+                      <FormLabel>Aadhaar Card (Optional)</FormLabel>
                       <FormControl><Input type="file" onChange={(e) => onChange(e.target.files?.[0])} accept=".pdf,image/jpeg,image/png" {...rest} /></FormControl>
                       {watchAadhaar && <FormDescription className="text-xs">{watchAadhaar.name}</FormDescription>}
                       <FormMessage />
@@ -413,7 +406,7 @@ export function CreateUserForm() {
                 />
                 <FormField control={form.control} name="panCard" render={({ field: { onChange, value, ...rest }}) => (
                     <FormItem>
-                      <FormLabel>PAN Card</FormLabel>
+                      <FormLabel>PAN Card (Optional)</FormLabel>
                       <FormControl><Input type="file" onChange={(e) => onChange(e.target.files?.[0])} accept=".pdf,image/jpeg,image/png" {...rest}/></FormControl>
                       {watchPan && <FormDescription className="text-xs">{watchPan.name}</FormDescription>}
                       <FormMessage />
@@ -425,7 +418,7 @@ export function CreateUserForm() {
             
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">Recent Photograph</CardTitle>
+                <CardTitle className="text-lg">Recent Photograph (Optional)</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {!showCamera && !capturedImage && (
